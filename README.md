@@ -15,32 +15,6 @@ The development focuses on two main AI components:
 
 By combining Machine Learning and Generative AI, the system aims to provide a more structured and flexible customer interaction experience while supporting the centralized appointment booking process.
 
-## 🎯 AI Development Objectives
-
-The AI Engineering development aims to:
-
-- Develop an Intent Classification model to identify customer message categories.
-- Determine appropriate chatbot flows based on customer intentions.
-- Integrate Generative AI to support natural chatbot interactions.
-- Support the appointment booking process through conversational interactions.
-- Provide initial information about Clover Vet and its services.
-- Integrate AI components with the application backend through an API.
-- Evaluate the performance and reliability of the developed AI components.
-
-## ❗ Problem Statement
-
-Clover Vet currently receives appointment bookings through different channels, including WhatsApp with Google Forms and direct walk-in visits with manual data collection.
-
-These separate processes create challenges in centralizing booking activities and managing appointment information efficiently.
-
-To support the proposed centralized booking solution, an AI-powered chatbot is developed as a primary customer interaction channel.
-
-However, a chatbot must be able to recognize different customer needs and respond appropriately. Customers may send messages related to appointment booking, clinic services, operating hours, prices, or requests to speak with an admin.
-
-Without proper message understanding and handling, the chatbot may provide irrelevant responses or direct customers to inappropriate conversation flows.
-
-Therefore, the AI system combines **Intent Classification and Generative AI** to support more structured and context-aware chatbot interactions.
-
 ## 💡 Proposed AI Solution
 
 The proposed AI solution consists of two main components.
@@ -244,17 +218,6 @@ The AI Engineering learning path collaborates with:
 - **AI-Fullstack Developer (FS):** Integrates AI components with the application backend and frontend.
 
 The AI Engineering team is responsible for developing and evaluating the AI components and supporting their integration into the overall Clover Vet application.
-
-## 📌 Project Information
-
-| Category | Details |
-|---|---|
-| **Project** | Clover Vet Capstone |
-| **Project Code** | A26-CS123 |
-| **Business Partner** | Clover Vet Pamulang |
-| **Learning Path** | Gen-AI Engineer / AI Engineering |
-| **Main Focus** | Intent Classification & Generative AI |
-| **Parent Repository** | Clover Vet Capstone Main Repository |
 
 ---
 
