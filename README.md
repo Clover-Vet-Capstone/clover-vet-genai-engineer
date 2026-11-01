@@ -155,18 +155,20 @@ The evaluation results will be documented to support model selection and further
 
 ## 🧪 Dataset and Data Usage
 
-The AI development uses **dummy datasets** prepared for model training, validation, and testing.
+### Intent Classification Dataset
 
-The datasets are designed based on the customer interaction scenarios and information requirements relevant to Clover Vet.
+The intent classification dataset consists of synthetic customer messages created to represent possible interactions with the Clover Vet chatbot.
 
-They are used to support:
+- An initial dataset is generated based on the defined intent categories and their respective scopes.
+- The starter dataset is submitted to Clover Vet for validation to ensure that the example messages and intent labels are relevant to the clinic's communication context.
+- Feedback from the UMKM is used to refine the dataset and its labeling guidelines.
+- The dataset is used for intent classification model development and evaluation.
 
-- Intent Classification model development.
-- Text preprocessing and feature extraction.
-- Model training and evaluation.
-- Simulation of customer messages and chatbot interactions.
+### Data Usage and Privacy
 
-No real historical customer conversations or sensitive patient information are used in the development dataset.
+- All datasets used for development and testing are synthetic.
+- No real customer personal information or historical patient records are included in the project datasets.
+- Synthetic datasets are used for model development, testing, and MVP demonstration.
 
 ## 📦 Key Deliverables
 
