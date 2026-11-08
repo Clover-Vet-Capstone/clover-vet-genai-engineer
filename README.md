@@ -1,4 +1,4 @@
-# 🤖 Clover Vet — Gen-AI Engineer
+# 🤖 Clover Vet — Generative-AI Engineer
 
 > **Intent Classification & Generative AI for an AI-Powered Appointment Booking Chatbot**
 
