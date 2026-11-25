@@ -8,7 +8,8 @@ integrasi untuk setiap anggota tim. Penjelasan teknis per fitur ada di [README.m
 | Modul | `clover-vet-genai-engineer/clovervet-chatbot` (Python) |
 | Penanggung jawab | Saphira (AE-2, integrasi Gemini dan Generative AI) |
 | Status per | 25 November 2026 |
-| Uji otomatis | 210 uji lulus (`python -m pytest -q tests`) |
+| Uji otomatis | 227 uji lulus (`python -m pytest -q tests`) |
+| Cara backend memanggil | Layanan HTTP `server.py`: `POST /chatbot/balas` (bagian 3) |
 | Backend yang diacu | `clover-vet-ai-fullstack` branch `be/api-lanjutan`, commit `44ceb7e` (revisi Alda 25 Nov) |
 
 Daftar isi:
@@ -27,7 +28,11 @@ Daftar isi:
 Pelanggan (WhatsApp / web)
    │ pesan
    ▼
-[Belum ada: penerima pesan masuk]  ── lihat bagian 5, poin 1
+Backend Node.js (Alda): webhook Evolution  ── belum ada, lihat bagian 4.1 poin 2
+   │ simpan pesan, ambil state_chatbot room ini
+   │ POST /chatbot/balas  (header X-Chatbot-Key)
+   ▼
+server.py (layanan HTTP chatbot, port 8001)
    │ bot.handle(pesan, state, channel, sender_phone, message_id)
    ▼
 ChatbotAI (engine.py) ────────────────────────────────────────────┐
@@ -44,7 +49,10 @@ ChatbotAI (engine.py) ───────────────────�
          GET  /api/availability      slot                          │
          POST /api/bookings          buat booking                  │
    ◄────────────────────────────────────────────────────────────────┘
-ChatResult: reply / bubbles, state (disimpan FS), events (handover, darurat, booking)
+Respons JSON: reply / bubbles, state (disimpan backend), events (handover, darurat, booking)
+   │
+   ▼
+Backend: simpan state, kirim bubble ke WhatsApp, proses events
 ```
 
 Prinsipnya hybrid (Spesifikasi bagian 5): model intent AE-1 menentukan maksud pesan, aturan menangani
@@ -157,46 +165,77 @@ menyebut **Clover Vet Pamulang** dan link Google Maps `https://maps.app.goo.gl/q
 
 ### 2.10 Pengujian
 
-210 uji otomatis. Setiap skenario percakapan dijalankan dua kali: dengan model AE-1 asli dan dengan baseline
+227 uji otomatis. Setiap skenario percakapan dijalankan dua kali: dengan model AE-1 asli dan dengan baseline
 kata kunci. `tests/fake_backend.py` meniru API Alda, termasuk mode `legacy=True` untuk backend lama. Semua uji
 memakai Gemini tiruan; perilaku dengan Gemini asli sudah dicoba manual lewat CLI.
+
+### 2.11 Layanan HTTP untuk backend (`server.py`)
+
+Backend ditulis dengan Node.js, sedangkan chatbot dengan Python. Karena itu chatbot dibungkus layanan HTTP
+kecil (FastAPI) yang dipanggil backend, sama seperti `services/intent.js` memanggil API intent AE-1.
+
+- `POST /chatbot/balas`: satu pesan pelanggan masuk, balasan, `state`, dan `events` keluar. Diamankan dengan
+  header `X-Chatbot-Key`.
+- `GET /health`: status layanan, model intent yang terpakai, Gemini, dan koneksi ke backend. Berguna untuk
+  mengecek `SERVICE_KEY` (hasil `"kunci_salah"` berarti kuncinya tidak sama dengan backend).
+- `GET /docs`: Swagger untuk mencoba endpoint dari browser.
+- Layanan tidak menyimpan apa pun. Isi pesan dan data pelanggan tidak ditulis ke log; yang dicatat hanya
+  intent, jenis event, dan waktu proses.
+- Logika chatbot tetap di `clovervet_ai/`. `server.py` hanya penerjemah HTTP ↔ Python, jadi perubahan
+  kalimat atau alur cukup di `clovervet_ai/` lalu restart layanan, tanpa mengubah backend.
+- 17 uji di `tests/test_server.py`, termasuk booking sampai `POST /api/bookings` di backend tiruan dan
+  kirim ulang request tanpa booking ganda.
 
 ---
 
 ## 3. Kontrak modul (dibaca semua)
 
-### 3.1 Memanggil chatbot
+### 3.1 Memanggil chatbot (`POST /chatbot/balas`)
 
-```python
-from dataclasses import replace
-from clovervet_ai.config import AISettings, BookingRules
-from clovervet_ai.engine import ChatbotAI
-from clovervet_ai.intents import build_classifier
-from clovervet_ai.knowledge import KnowledgeBase
-from clovervet_ai.llm import build_llm
-from clovervet_ai.ports import HttpBookingPort
+Menjalankan layanan (dari folder `clovervet-chatbot/`):
 
-# dibuat sekali saat server menyala
-cfg = AISettings.from_env()
-port = HttpBookingPort(BACKEND_URL, SERVICE_KEY)
-cfg = replace(cfg, rules=BookingRules.from_backend(port.fetch_config(), cfg.rules))
-kb = KnowledgeBase.from_backend(port, ttl_s=cfg.catalog_ttl_s)
-classifier = build_classifier("models/best_model.joblib")
-llm = build_llm(cfg.gemini_api_key, cfg.gemini_model, cfg.gemini_timeout_s)
-
-# per pesan masuk: ChatbotAI baru (murah), komponen berat dipakai bersama
-bot = ChatbotAI(classifier, llm, kb, port, cfg)
-result = bot.handle(pesan, state_dari_db, channel="whatsapp",
-                    sender_phone="6281234567890", message_id=id_pesan_whatsapp)
+```
+pip install -r requirements.txt
+cp .env.example .env      # isi SERVICE_KEY, CHATBOT_KEY, GEMINI_API_KEY (lihat 3.5)
+python server.py          # http://127.0.0.1:8001, Swagger di /docs
 ```
 
-- `state_dari_db`: dict hasil `result.state` dari pesan sebelumnya untuk room yang sama, atau `None` untuk
-  percakapan baru. Simpan apa adanya (JSON).
-- `channel`: `"whatsapp"` atau `"web"`. Backend memetakannya ke `chatbot_whatsapp`/`chatbot_web`.
-- `sender_phone`: nomor pengirim WhatsApp. Kalau diisi, nomor HP tidak ditanyakan.
-- `message_id`: ID pesan unik, dipakai sebagai dasar kunci idempotensi booking.
+Layanan menolak menyala bila `SERVICE_KEY` atau `CHATBOT_KEY` kosong. Kalau backend belum menyala, layanan
+tetap menyala dengan aturan booking bawaan, dan `GET /health` menunjukkan `"backend": "tidak_terhubung"`.
 
-### 3.2 Hasil (`ChatResult`)
+Request (header `X-Chatbot-Key: <CHATBOT_KEY>`, `Content-Type: application/json`):
+
+```json
+{
+  "room_id": "6281234567890",
+  "text": "halo kak, mau booking grooming buat kucing",
+  "channel": "whatsapp",
+  "sender_phone": "6281234567890",
+  "message_id": "3EB0A1B2C3D4",
+  "state": null
+}
+```
+
+| Field | Wajib | Isi |
+|---|---|---|
+| `room_id` | ya | ID room di backend (`percakapan.room_id`). Hanya untuk penanda; tidak dicatat di log |
+| `text` | ya | Isi pesan pelanggan, maksimal 4000 karakter. Pesan beruntun sebaiknya sudah digabung (4.2) |
+| `channel` | tidak (bawaan `whatsapp`) | `"whatsapp"` atau `"web"`. Backend memetakannya ke `chatbot_whatsapp`/`chatbot_web` |
+| `sender_phone` | tidak | Nomor WhatsApp pengirim. Kalau diisi, nomor HP tidak ditanyakan |
+| `message_id` | tidak, tapi sangat disarankan | ID pesan unik (ID pesan Evolution). Dasar kunci idempotensi booking: request yang diulang dengan `message_id` sama tidak membuat booking ganda |
+| `state` | tidak | `state` dari respons sebelumnya untuk room ini, apa adanya, atau `null` untuk percakapan baru. `state` yang rusak dianggap percakapan baru |
+
+Contoh dengan curl:
+
+```
+curl -X POST http://127.0.0.1:8001/chatbot/balas \
+  -H "X-Chatbot-Key: <CHATBOT_KEY>" -H "Content-Type: application/json" \
+  -d '{"room_id":"r1","text":"halo kak","sender_phone":"6281234567890","message_id":"m1"}'
+```
+
+### 3.2 Respons
+
+Status 200, JSON:
 
 | Field | Isi |
 |---|---|
@@ -207,6 +246,45 @@ result = bot.handle(pesan, state_dari_db, channel="whatsapp",
 | `events` | Kejadian yang perlu ditindaklanjuti (lihat 3.3) |
 | `quick_replies` | Kosong secara bawaan (`QUICK_REPLIES=1` untuk menyalakan) |
 | `used_llm`, `guided_mode` | Gemini dipakai / Gemini gagal dan balasan memakai cadangan |
+
+Contoh respons saat booking berhasil (diambil dari layanan sungguhan dengan backend tiruan; `state` dipersingkat):
+
+```json
+{
+  "reply": "Booking udah jadi yaa kak 🥰 Kodenya CVB-0001\n\nStatusnya masih menunggu konfirmasi admin, ...",
+  "bubbles": [
+    "Booking udah jadi yaa kak 🥰 Kodenya CVB-0001",
+    "Statusnya masih menunggu konfirmasi admin, nanti admin kami kabari ya kak 😊",
+    "Sampai ketemu besok jam 10 pagi di Clover Vet Pamulang bareng Mochi yaa 🐾",
+    "Ini link Google Maps-nya: https://maps.app.goo.gl/q8Ba29752BoHyEUt9"
+  ],
+  "state": {"state": "booking_completed", "slots": {"owner_phone": "081234567890"}, "handover": false, "...": "..."},
+  "intent": "booking",
+  "intent_score": null,
+  "events": [{
+    "type": "booking_created",
+    "booking_code": "CVB-0001",
+    "payload": {"owner_name": "Rina", "owner_phone": "6281234567890", "pet_name": "Mochi", "pet_type": "Kucing",
+                "keperluan": "grooming", "date": "2026-11-26", "time": "10:00", "channel": "whatsapp", "...": "..."}
+  }],
+  "quick_replies": [],
+  "used_llm": false,
+  "guided_mode": false
+}
+```
+
+Contoh `events` lain:
+
+```
+[{"type": "handover", "reason": "minta_admin",
+  "booking_draft": {"owner_name": "Budi", "owner_phone": "081234567890", "pet_type": "kucing", "keperluan": "grooming"}}]
+
+[{"type": "emergency"}, {"type": "handover", "reason": "darurat"}]
+
+[{"type": "forward_to_admin"}]          // reply = null, bubbles = []: jangan kirim apa pun
+```
+
+`intent_score` bernilai `null` bila intent tidak berasal dari model (misalnya jawaban di tengah form booking).
 
 ### 3.3 Event
 
@@ -239,7 +317,141 @@ aman disimpan.
 | `EMERGENCY_THRESHOLD` | 0.20 | Ambang bawah tebakan darurat model |
 | `CATALOG_TTL_S` | 600 | Cache katalog harga dari backend |
 | `QUICK_REPLIES` | 0 | 1 = kirim tombol balasan cepat |
-| `BACKEND_URL`, `SERVICE_KEY` | | Dipakai `cli.py` dan pemanggil `HttpBookingPort` |
+| `BACKEND_URL` | `http://localhost:3000` | Alamat API backend |
+| `SERVICE_KEY` | kosong (wajib) | Sama dengan `SERVICE_KEY` di `backend/.env`; dikirim chatbot sebagai `X-Service-Key` |
+| `CHATBOT_KEY` | kosong (wajib untuk `server.py`) | Kunci yang wajib dikirim backend di header `X-Chatbot-Key`. Buat nilai acak (`python -c "import secrets; print(secrets.token_urlsafe(32))"`) dan isi nilai yang sama di `backend/.env` |
+| `CHATBOT_HOST`, `CHATBOT_PORT` | `127.0.0.1`, `8001` | Alamat layanan. Port 8000 sudah dipakai API intent AE-1. Isi `0.0.0.0` bila backend berjalan di mesin atau container lain |
+
+Variabel yang perlu ditambahkan di `backend/.env` (Alda):
+
+```
+CHATBOT_URL=http://127.0.0.1:8001
+CHATBOT_KEY=<nilai yang sama dengan clovervet-chatbot/.env>
+CHATBOT_TIMEOUT_MS=30000
+```
+
+Kunci (`SERVICE_KEY`, `CHATBOT_KEY`, `GEMINI_API_KEY`) dibagikan lewat jalur privat dan tidak di-commit.
+
+### 3.6 Error, timeout, dan aturan pemanggilan
+
+Format error sama dengan backend: `{"error": {"kode", "pesan", "detail": {"fields": [{"field", "pesan"}]}}}`.
+
+| Status | `kode` | Arti | Yang dilakukan backend |
+|---|---|---|---|
+| 401 | `KUNCI_CHATBOT_SALAH` | `X-Chatbot-Key` tidak ada atau salah | Periksa `CHATBOT_KEY` di kedua `.env` |
+| 422 | `DATA_TIDAK_VALID` | Request tidak valid (`detail.fields` menyebut field-nya) | Perbaiki request; jangan diulang apa adanya |
+| 500 | `CHATBOT_ERROR` | Chatbot gagal memproses pesan | Anggap handover (lihat di bawah) |
+| timeout / tidak terhubung | | Layanan mati atau lambat | Anggap handover |
+
+- **Saat chatbot gagal** (500, timeout, tidak terhubung), percakapan sebaiknya diserahkan ke admin: set
+  `chatbot_aktif = false`, kirim satu pesan seperti "Mohon tunggu sebentar ya kak, admin akan balas langsung
+  di chat ini 🙏", dan beri tahu admin. `state` lama jangan ditimpa.
+- **Timeout 30 detik.** Satu pesan bisa memanggil Gemini (batas 10 detik) dan beberapa endpoint backend
+  (batas 5 detik masing-masing). Biasanya balasan datang dalam hitungan milidetik sampai beberapa detik.
+- **Mengulang request aman** selama `message_id`-nya sama: booking tidak dibuat dua kali.
+- **Satu request per room dalam satu waktu.** Kalau dua pesan dari room yang sama diproses bersamaan, `state`
+  yang tersimpan bisa saling menimpa. Debounce (4.2) biasanya sudah cukup. Saat beberapa pesan digabung,
+  pakai `message_id` pesan terakhir.
+- **Hanya backend yang memanggil layanan ini.** Frontend atau web chat tidak boleh memanggilnya langsung,
+  karena `CHATBOT_KEY` akan terlihat di browser. Web chat mengirim pesan ke backend, lalu backend memanggil
+  chatbot.
+
+### 3.7 Contoh pemanggilan dari Node.js (untuk Alda)
+
+Pola yang sama dengan `backend/src/services/intent.js`. Fungsi ini tidak pernah melempar error:
+
+```js
+// backend/src/services/chatbot.js
+// Memanggil layanan chatbot Clovie (AE-2). Kalau chatbot mati atau lambat, hasilnya { tersedia: false }
+// dan pemanggil menyerahkan percakapan ke admin.
+export async function balasChatbot({ roomId, teks, saluran, nomorPengirim, idPesan, state }) {
+  const alamat = process.env.CHATBOT_URL;
+  if (!alamat) return { tersedia: false, alasan: 'tidak_dikonfigurasi' };
+
+  const batasWaktu = Number(process.env.CHATBOT_TIMEOUT_MS) || 30000;
+
+  try {
+    const res = await fetch(`${alamat.replace(/\/+$/, '')}/chatbot/balas`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Chatbot-Key': process.env.CHATBOT_KEY },
+      body: JSON.stringify({
+        room_id: roomId,
+        text: teks,
+        channel: saluran,              // 'whatsapp' | 'web'
+        sender_phone: nomorPengirim,   // boleh null
+        message_id: idPesan,           // ID pesan Evolution
+        state: state ?? null,          // isi kolom state_chatbot
+      }),
+      signal: AbortSignal.timeout(batasWaktu),
+    });
+
+    if (!res.ok) return { tersedia: false, alasan: `http_${res.status}` };
+    return { tersedia: true, ...(await res.json()) };
+  } catch (err) {
+    // Jangan catat isi pesan pelanggan, cukup jenis errornya
+    const alasan = err.name === 'TimeoutError' ? 'timeout' : 'tidak_terhubung';
+    return { tersedia: false, alasan };
+  }
+}
+```
+
+Alur di webhook. Ini pseudocode; nama fungsi selain `balasChatbot` dan `kirimTeksWhatsApp` hanya contoh:
+
+```js
+// setelah pesan pelanggan dicatat
+if (!percakapan.chatbot_aktif) return;                     // sedang dipegang admin
+
+const hasil = await balasChatbot({ roomId, teks, saluran: 'whatsapp', nomorPengirim, idPesan,
+                                   state: percakapan.state_chatbot });
+if (!hasil.tersedia) {
+  await serahkanKeAdmin(roomId, 'chatbot_tidak_tersedia');  // chatbot_aktif = false + notifikasi
+  await kirimTeksWhatsApp(roomId, 'Mohon tunggu sebentar ya kak, admin akan balas langsung di chat ini 🙏');
+  return;
+}
+
+await simpanStateChatbot(roomId, hasil.state);             // UPDATE percakapan SET state_chatbot = $1
+
+for (const bubble of hasil.bubbles) {                      // kosong bila reply = null
+  await tampilkanMengetik(roomId);                         // sendPresence Evolution
+  await jeda(Math.min(5000, 1000 + bubble.length * 30));
+  await kirimTeksWhatsApp(roomId, bubble);
+  await catatPesan(roomId, 'chatbot', bubble);
+}
+
+for (const e of hasil.events) {
+  if (e.type === 'handover')  await serahkanKeAdmin(roomId, e.reason, e.booking_draft);
+  if (e.type === 'emergency') await notifikasiDarurat(roomId);
+  // booking_created: booking sudah tersimpan lewat POST /api/bookings, tidak perlu disimpan lagi
+}
+```
+
+### 3.8 Memanggil langsung dari Python
+
+`server.py` merakit komponen dengan cara berikut. Bagian ini hanya perlu bila chatbot dipanggil dari
+program Python lain (misalnya notebook), bukan dari backend:
+
+```python
+from dataclasses import replace
+from clovervet_ai.config import AISettings, BookingRules
+from clovervet_ai.engine import ChatbotAI
+from clovervet_ai.intents import build_classifier
+from clovervet_ai.knowledge import KnowledgeBase
+from clovervet_ai.llm import build_llm
+from clovervet_ai.ports import HttpBookingPort
+
+# dibuat sekali saat program menyala
+cfg = AISettings.from_env()
+port = HttpBookingPort(BACKEND_URL, SERVICE_KEY)
+cfg = replace(cfg, rules=BookingRules.from_backend(port.fetch_config(), cfg.rules))
+kb = KnowledgeBase.from_backend(port, ttl_s=cfg.catalog_ttl_s)
+classifier = build_classifier("models/best_model.joblib")
+llm = build_llm(cfg.gemini_api_key, cfg.gemini_model, cfg.gemini_timeout_s)
+
+# per pesan masuk: ChatbotAI baru (murah), komponen berat dipakai bersama
+bot = ChatbotAI(classifier, llm, kb, port, cfg)
+result = bot.handle(pesan, state_dari_db, channel="whatsapp",
+                    sender_phone="6281234567890", message_id=id_pesan_whatsapp)
+```
 
 ---
 
@@ -262,20 +474,33 @@ Yang perlu dari sisi backend:
 
 1. **Restart backend dan seed ulang `harga_layanan`** dengan revisi 25 Nov. Backend yang terakhir dicek
    masih versi lama: `/api/config` 404, harga masih string, dan "Operasi umum" masih ada.
-2. **Penerima pesan masuk WhatsApp (webhook Evolution).** Belum ada komponen yang menerima pesan pelanggan
-   lalu memanggil chatbot. Usulan alurnya (lihat juga bagian 5):
-   1. Webhook menerima pesan, lalu mencatatnya (`catatPesan`).
-   2. Kalau `chatbot_aktif` = true, panggil layanan chatbot Python dengan `room_id`, teks, `sender_phone`,
-      `message_id`, dan `state` terakhir.
-   3. Simpan `state` yang dikembalikan, lalu kirim `bubbles` satu per satu lewat `kirimTeksWhatsApp`,
+2. **Penerima pesan masuk WhatsApp (webhook Evolution) yang memanggil chatbot.** Layanan chatbot sudah
+   tersedia (`POST /chatbot/balas`, bagian 3.1). Yang perlu dibuat di backend:
+   1. `services/chatbot.js`: contoh lengkapnya ada di bagian 3.7, dengan pola yang sama seperti `services/intent.js`.
+   2. Webhook menerima pesan, lalu mencatatnya (`catatPesan`).
+   3. Kalau `chatbot_aktif` = true, panggil `balasChatbot` dengan `room_id`, teks, `sender_phone`,
+      `message_id`, dan `state_chatbot` terakhir.
+   4. Simpan `state` yang dikembalikan, lalu kirim `bubbles` satu per satu lewat `kirimTeksWhatsApp`,
       dengan jeda singkat dan indikator mengetik seperti AI-Sales-Agent.
-   4. Catat balasan chatbot, lalu proses `events` (tabel 3.3).
-3. **Tempat menyimpan `state` chatbot.** `state` adalah dict JSON per `room_id`, misalnya kolom
-   `percakapan.state_chatbot JSONB`. Endpoint `/api/chatbot/sesi/:room_id` yang ada memakai nama field DS
-   (`nama_owner`, `no_hp`, …) dan logika tahapnya sendiri, jadi bentuknya berbeda dengan state chatbot.
-   Perlu diputuskan bersama: memakai kolom JSON terpisah (paling sederhana), atau menyesuaikan salah satunya.
+   5. Catat balasan chatbot, lalu proses `events` (tabel 3.3).
+   6. Kalau chatbot gagal atau timeout, serahkan ke admin (bagian 3.6).
+   7. Tambahkan `CHATBOT_URL`, `CHATBOT_KEY`, dan `CHATBOT_TIMEOUT_MS` ke `backend/.env` (bagian 3.5).
+3. **Tempat menyimpan `state` chatbot.** `state` adalah dict JSON per `room_id`. Usulan:
+   `ALTER TABLE percakapan ADD COLUMN state_chatbot JSONB;` (null = percakapan baru). Endpoint
+   `/api/chatbot/sesi/:room_id` yang ada memakai nama field DS (`nama_owner`, `no_hp`, …) dan logika tahapnya
+   sendiri, jadi bentuknya berbeda dengan state chatbot. Kolom JSON terpisah adalah pilihan paling sederhana.
+   Backend tidak perlu membaca isinya, cukup menyimpan dan mengirimkannya kembali.
 4. **Saat `events` berisi `handover`:** set `chatbot_aktif = false`, sama seperti `PATCH /api/chat/:room_id/chatbot`.
-   Admin mengaktifkan kembali dari dashboard. Pelanggan juga bisa kembali ke bot dengan mengetik "menu".
+   Selama `chatbot_aktif = false`, chatbot tidak dipanggil.
+   - **Saat admin mengaktifkan chatbot kembali dari dashboard, set juga `handover` di `state_chatbot` menjadi
+     `false`**, misalnya `UPDATE percakapan SET state_chatbot = jsonb_set(state_chatbot, '{handover}', 'false')
+     WHERE room_id = $1 AND state_chatbot IS NOT NULL`. Kalau tidak, chatbot mengira percakapan masih dipegang
+     admin: bot diam (`reply = null`, event `forward_to_admin`) sampai pelanggan mengetik "menu".
+   - Pelanggan yang mengetik "menu" saat `chatbot_aktif = false` tidak sampai ke chatbot karena chatbot tidak
+     dipanggil. Kalau tim ingin pelanggan bisa kembali sendiri ke bot, backend perlu menangani "menu" secara
+     khusus: set `chatbot_aktif = true`, lalu teruskan pesan itu ke chatbot. Chatbot akan membalas bahwa
+     pelanggan sudah terhubung lagi dengan Clovie. Ini keputusan tim; tanpa itu, hanya admin yang bisa
+     mengembalikan percakapan ke bot.
 5. **Pertanyaan:** tabel `layanan` punya kode baru `cukur` (jalur grooming), tetapi `clinic_info.json` belum
    memetakan keperluan ke kode itu, jadi permintaan cukur dibooking sebagai `grooming`. Perlukah `cukur`
    dipisah? Kalau ya, pemetaannya bisa dibuat seperti `vaksinasi` (berdasarkan kata yang disebut pelanggan).
@@ -301,6 +526,11 @@ Yang perlu dari sisi backend:
   berisi data yang sudah dikumpulkan bot, sehingga admin tidak perlu bertanya ulang.
 - **Mencoba alur chatbot tanpa WhatsApp:** `python cli.py` (backend harus menyala). CLI tidak menulis ke
   database.
+- **Mencoba layanan HTTP:** jalankan `python server.py`, lalu buka `http://127.0.0.1:8001/docs`, pilih
+  `POST /chatbot/balas`, tekan "Try it out", lalu isi kolom `x-chatbot-key` dan body-nya. Berbeda dengan
+  CLI, layanan ini **benar-benar membuat booking** di database lewat `POST /api/bookings`.
+- **Web chat (bila dibuat):** frontend mengirim pesan ke backend, bukan langsung ke layanan chatbot, supaya
+  `CHATBOT_KEY` tidak terlihat di browser (bagian 3.6). Backend memanggil chatbot dengan `channel: "web"`.
 
 ### 4.3 Ironia (UI/UX)
 
@@ -372,19 +602,21 @@ Yang bisa dibantu:
 
 ## 5. Yang masih terbuka
 
-1. **Belum ada layanan HTTP untuk chatbot dan belum ada webhook WhatsApp yang memanggilnya.** Modul ini masih
-   berbentuk library Python. Usulan: AE-2 membuat layanan kecil (misalnya FastAPI, `POST /chatbot/balas`)
-   yang membungkus `bot.handle()`, dan backend memanggilnya dari webhook (bagian 4.1 poin 2). Perlu
-   disepakati bersama Alda dan Putri.
-2. **Tempat menyimpan state chatbot** (bagian 4.1 poin 3).
-3. **Data klinik bertanda "perlu konfirmasi PIC"** (bagian 4.5).
-4. **Isi konsultasi Gemini** sebaiknya ditinjau dokter klinik lewat beberapa contoh percakapan sebelum dipakai
+1. **Webhook WhatsApp di backend yang memanggil chatbot.** Layanan HTTP chatbot sudah ada (`server.py`,
+   bagian 3). Yang belum ada adalah sisi backend: `services/chatbot.js` dan webhook Evolution (bagian 4.1
+   poin 2, contoh kode di bagian 3.7).
+2. **Tempat menyimpan state chatbot** (bagian 4.1 poin 3), dan cara mengembalikan percakapan dari admin ke
+   bot (bagian 4.1 poin 4).
+3. **Tempat layanan chatbot dijalankan saat demo/produksi.** Layanan perlu berjalan di mesin yang bisa
+   dijangkau backend, bersama `models/best_model.joblib`, dan dengan `CHATBOT_HOST=0.0.0.0` bila mesinnya
+   berbeda. Perlu disepakati bersama Alda.
+4. **Data klinik bertanda "perlu konfirmasi PIC"** (bagian 4.5).
+5. **Isi konsultasi Gemini** sebaiknya ditinjau dokter klinik lewat beberapa contoh percakapan sebelum dipakai
    pelanggan (bagian 2.3).
-5. **Model AE-1 untuk kelas darurat** (bagian 4.4).
-6. **Kode layanan `cukur`** (bagian 4.1 poin 5).
-7. `clovervet_ai/evaluation.py` (set evaluasi prompt Gemini) tidak dipakai kode maupun uji di repo ini;
+6. **Model AE-1 untuk kelas darurat** (bagian 4.4).
+7. **Kode layanan `cukur`** (bagian 4.1 poin 5).
+8. `clovervet_ai/evaluation.py` (set evaluasi prompt Gemini) tidak dipakai kode maupun uji di repo ini;
    notebook yang memakainya tidak ada di repo. Simpan bila notebook itu masih dipakai, atau hapus.
-8. Folder `clovervet-chatbot/` belum pernah di-commit ke repo `clover-vet-genai-engineer`.
 
 ---
 
@@ -403,5 +635,7 @@ Yang bisa dibantu:
 | `clovervet_ai/state.py` | Conversation state |
 | `clovervet_ai/parsers.py`, `textnorm.py`, `masking.py` | Parser jawaban, normalisasi teks informal, penyamaran data pribadi |
 | `models/best_model.joblib` | Model intent AE-1 (Hanna) |
+| `server.py` | Layanan HTTP untuk backend (`POST /chatbot/balas`, `GET /health`) |
+| `clovervet_ai/envfile.py` | Pembaca `.env` untuk `cli.py` dan `server.py` |
 | `cli.py` | Mencoba chatbot di terminal (tanpa menulis ke database) |
-| `tests/` | 210 uji; `fake_backend.py` meniru API Alda |
+| `tests/` | 227 uji; `fake_backend.py` meniru API Alda, `test_server.py` menguji layanan HTTP |
