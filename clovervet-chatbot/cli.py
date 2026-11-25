@@ -35,26 +35,9 @@ DEFAULT_BACKEND_URL = "http://localhost:3000"
 DUMMY_PHONE = "6281234567890"   # seperti AI-Sales-Agent: di WhatsApp nanti, ini nomor pengirim asli
 CHANNEL = "whatsapp"
 
+from clovervet_ai.envfile import load_dotenv              # noqa: E402
 
-def _load_dotenv(path: Path = ENV_PATH) -> None:
-    """Membaca KEY=VALUE dari file .env ke os.environ tanpa menimpa yang sudah ada.
-    Sengaja tanpa library tambahan; nilai tidak pernah dicetak."""
-    if not path.exists():
-        return
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        key = key.strip().removeprefix("export ").strip()
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
-        if key and key not in os.environ:
-            os.environ[key] = value
-
-
-_load_dotenv()                                            # sebelum import clovervet_ai (AISettings.from_env)
+load_dotenv(ENV_PATH)                                     # sebelum AISettings.from_env
 
 from clovervet_ai.config import AISettings, BookingRules  # noqa: E402
 from clovervet_ai.engine import ChatbotAI, ChatResult     # noqa: E402

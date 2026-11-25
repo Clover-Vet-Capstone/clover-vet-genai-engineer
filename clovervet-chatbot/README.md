@@ -2,9 +2,28 @@
 
 Modul bagian AI chatbot Clover Vet: integrasi Gemini API untuk pertanyaan umum dan alur
 booking appointment, memakai model intent AE-1 sebagai router. Modul ini tidak berisi frontend,
-backend, atau database. FS memanggilnya lewat satu fungsi dan menyimpan state-nya sendiri.
+backend, atau database. Backend memanggilnya lewat layanan HTTP (`server.py`) dan menyimpan state-nya sendiri.
 
-## Pemakaian
+## Layanan HTTP untuk backend (`server.py`)
+
+Backend Node.js memanggil chatbot lewat HTTP, sama seperti memanggil API intent AE-1:
+
+```
+pip install -r requirements.txt
+cp .env.example .env      # isi SERVICE_KEY, CHATBOT_KEY, GEMINI_API_KEY
+python server.py          # http://127.0.0.1:8001, Swagger di http://127.0.0.1:8001/docs
+```
+
+| Endpoint | Kunci | Isi |
+|---|---|---|
+| `GET /health` | tidak | Status layanan, model intent (`model_ae1`/`keyword`), Gemini, koneksi ke backend |
+| `POST /chatbot/balas` | `X-Chatbot-Key` | Satu pesan pelanggan masuk, balasan Clovie + `state` + `events` keluar |
+
+Kontrak lengkap, contoh JSON, dan contoh kode Node.js ada di [DOKUMENTASI.md bagian 3](DOKUMENTASI.md#3-kontrak-modul-dibaca-semua).
+
+## Pemakaian sebagai library Python
+
+`server.py` merakit komponen dengan cara berikut:
 
 ```python
 import os
@@ -143,6 +162,8 @@ daftar layanan booking yang aktif (`layanan: [{kode, nama, jalur}]`, dari tabel 
 | `ports.py` | `HttpBookingPort` (API backend Alda: availability, bookings, layanan, config) + `MockBookingPort` |
 | `state.py`, `messages.py` | Conversation state, template balasan |
 | `evaluation.py` | Set evaluasi prompt Gemini (ekstraksi + grounding FAQ) |
+| `envfile.py` | Pembaca `.env` untuk `cli.py` dan `server.py` |
+| `server.py` (di luar `clovervet_ai/`) | Layanan HTTP untuk backend (lihat di atas) |
 | `cli.py` (di luar `clovervet_ai/`) | Mencoba chatbot di terminal (lihat di bawah) |
 
 ## Mencoba di terminal (`cli.py`)
@@ -172,14 +193,16 @@ Satu mode, tanpa opsi, seperti `cli.py` di AI-Sales-Agent. Konfigurasi dari `.en
 ## Uji
 
 ```
-pip install google-genai pydantic "scikit-learn==1.6.1" joblib pytest
+pip install -r requirements.txt
 python -m pytest -q -p no:warnings tests
 ```
 
-202 uji. Setiap skenario percakapan (U-01–U-08, multi-intent, interupsi, masking, validasi jadwal,
+227 uji. Setiap skenario percakapan (U-01–U-08, multi-intent, interupsi, masking, validasi jadwal,
 harga dari katalog, darurat) dijalankan dua kali: dengan model asli AE-1 dan dengan baseline kata
 kunci. `test_http_port.py` menguji `HttpBookingPort` lewat HTTP ke server tiruan yang meniru API Alda,
 termasuk katalog layanan (format, layanan nonaktif, cache TTL, backend mati, refresh gagal).
+`test_server.py` menguji layanan HTTP seperti dipanggil backend: kunci, validasi, state bolak-balik lewat
+JSON, booking sampai `POST /api/bookings`, kirim ulang tanpa booking ganda, dan error 500.
 Uji memakai Gemini tiruan; evaluasi dengan Gemini asli ada di bagian 8 notebook.
 `data/intent_dataset.csv` (100 baris dari dokumen spesifikasi) hanya dipakai untuk menguji jalur
 kode integrasi model, bukan untuk mengukur akurasi model AE-1.
