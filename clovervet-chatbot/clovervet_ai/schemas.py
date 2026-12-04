@@ -13,6 +13,14 @@ class BookingExtraction(BaseModel):
     pet_name: Optional[str] = Field(None, description="Nama hewan, persis seperti ditulis. Null jika tidak disebut.")
     pet_type: Optional[Literal["kucing", "anjing", "kelinci", "hamster", "lainnya"]] = Field(
         None, description="Jenis hewan. Null jika tidak disebut.")
+    pet_breed: Optional[str] = Field(
+        None, description="Ras atau breed hewan. Null jika tidak disebut secara eksplisit.")
+    pet_gender: Optional[Literal["jantan", "betina"]] = Field(
+        None, description="Jenis kelamin hewan, jantan atau betina. Null jika tidak disebut.")
+    pet_age: Optional[str] = Field(
+        None, description="Umur hewan beserta satuannya, misalnya 8 bulan atau 2 tahun. Null jika tidak disebut.")
+    pet_color: Optional[str] = Field(
+        None, description="Warna bulu hewan. Null jika tidak disebut secara eksplisit.")
     keperluan: Optional[str] = Field(
         None, description="Kode keperluan dari daftar yang diberikan. Null jika tidak disebut atau tidak ada padanannya.")
     keperluan_lain: Optional[str] = Field(

@@ -47,9 +47,20 @@ log = logging.getLogger(__name__)
 _PET_TYPE_LABEL = {"kucing": "Kucing", "anjing": "Anjing", "kelinci": "Kelinci", "hamster": "Hamster",
                    "lainnya": "Lainnya"}
 _FIELD_CHOICES = {
-    "owner_name": r"\bnama (pemilik|saya|owner)\b|^nama$", "owner_phone": r"\b(nomor|no|hp|wa|whatsapp|telepon)\b",
-    "pet_name": r"\bnama (hewan|anabul|kucing|anjing)\b", "pet_type": r"\bjenis\b",
-    "keperluan": r"\b(keperluan|layanan)\b", "date": r"\b(tanggal|hari)\b", "time": r"\b(jam|waktu|pukul)\b",
+    "owner_name": r"\bnama (pemilik|saya|owner)\b|^nama$",
+    "owner_phone": r"\b(nomor|no|hp|wa|whatsapp|telepon)\b",
+    "owner_address": r"\b(alamat|alamat rumah)\b",
+
+    "pet_name": r"\bnama (hewan|anabul|kucing|anjing)\b",
+    "pet_type": r"\bjenis\b",
+    "pet_breed": r"\b(ras|breed)\b",
+    "pet_gender": r"\b(jenis kelamin|kelamin|gender)\b",
+    "pet_age": r"\b(umur|usia)\b",
+    "pet_color": r"\b(warna|warna bulu)\b",
+
+    "keperluan": r"\b(keperluan|layanan)\b",
+    "date": r"\b(tanggal|hari)\b",
+    "time": r"\b(jam|waktu|pukul)\b",
     "notes": r"\b(catatan|keluhan)\b",
 }
 _RESUME_HANDOVER_RX = re.compile(r"^(menu|mulai lagi|kembali ke bot|bot)$")
@@ -639,7 +650,19 @@ class ChatbotAI:
             if ph:
                 s["owner_phone"] = ph
 
-        missing_llm = [f for f in ("pet_name", "keperluan", "date", "time") if f not in s and f != skip]
+        missing_llm = [
+            f for f in (
+                "pet_name",
+                "pet_breed",
+                "pet_gender",
+                "pet_age",
+                "pet_color",
+                "keperluan",
+                "date",
+                "time",
+            )
+            if f not in s and f != skip
+        ]
         if use_llm and missing_llm and len(normalize(text).split()) >= 4:
             ext = self._extract(text, st, res, asking="data booking apa pun")
             if ext:
@@ -666,8 +689,42 @@ class ChatbotAI:
                 name = self._mask_map[name]           # nama hewan ikut tersamarkan oleh pola perkenalan
             if not name.startswith("[NAME") and parse_pet_name(name):
                 s["pet_name"] = parse_pet_name(name)
-        if "pet_type" not in s and ext.pet_type:
+        if "pet_type" in only and "pet_type" not in s and ext.pet_type:
             s["pet_type"] = ext.pet_type
+        # Ras hewan
+        if "pet_breed" in only and "pet_breed" not in s:
+            breed = getattr(ext, "pet_breed", None)
+            if breed:
+                breed = " ".join(breed.strip().split())
+                if breed:
+                    s["pet_breed"] = breed
+
+        # Jenis kelamin hewan
+        if "pet_gender" in only and "pet_gender" not in s:
+            gender = getattr(ext, "pet_gender", None)
+            if gender:
+                gender = normalize(gender)
+                if gender in ("jantan", "male"):
+                    s["pet_gender"] = "Jantan"
+                elif gender in ("betina", "female"):
+                    s["pet_gender"] = "Betina"
+
+        # Umur hewan
+        if "pet_age" in only and "pet_age" not in s:
+            age = getattr(ext, "pet_age", None)
+            if age:
+                age = " ".join(age.strip().split())
+                if age:
+                    s["pet_age"] = age
+
+        # Warna bulu hewan
+        if "pet_color" in only and "pet_color" not in s:
+            color = getattr(ext, "pet_color", None)
+            if color:
+                color = " ".join(color.strip().split())
+                if color:
+                    s["pet_color"] = color
+                    
         if "keperluan" in only and ext.keperluan in self.kb.all_codes:
             s["keperluan"] = ext.keperluan
         if "date" in only and ext.date:
@@ -745,15 +802,28 @@ class ChatbotAI:
         """Pilihan layanan ditulis di kalimat (gaya Clovie tanpa tombol): "Grooming, Steril, atau ..."."""
         return M.join_choices([self.kb.label(c) for c in self.kb.bookable_codes])
 
+    # Bagian ada yang diubah Hanna 
     def _ask_confirmation(self, st: ConversationState, res: ChatResult):
         s = st.slots
         st.state = State.WAITING_CONFIRMATION
         d = date.fromisoformat(s["date"])
         notes_line = f"Catatan: {s['notes']}\n" if s.get("notes") else ""
+
         self._reply(res, M.SUMMARY.format(
-            owner_name=s["owner_name"], phone=display_phone(s["owner_phone"]), pet_name=s["pet_name"],
-            pet_type=_PET_TYPE_LABEL.get(s["pet_type"], s["pet_type"]), keperluan=self.kb.label(s["keperluan"]),
-            date_long=M.date_long(d), time=s["time"].replace(":", "."), notes_line=notes_line), M.SUMMARY_QR)
+            owner_name=s["owner_name"],
+            phone=display_phone(s["owner_phone"]),
+            owner_address=s["owner_address"],
+            pet_name=s["pet_name"],
+            pet_type=_PET_TYPE_LABEL.get(s["pet_type"], s["pet_type"]),
+            pet_breed=s["pet_breed"],
+            pet_gender=s["pet_gender"],
+            pet_age=s["pet_age"],
+            pet_color=s["pet_color"],
+            keperluan=self.kb.label(s["keperluan"]),
+            date_long=M.date_long(d),
+            time=s["time"].replace(":", "."),
+            notes_line=notes_line
+        ), M.SUMMARY_QR)
 
     # ---------------------------------------------------------------- validasi jadwal
     def _date_error(self, d: date) -> str | None:
@@ -903,7 +973,17 @@ class ChatbotAI:
                 M.PET_TYPE_QR if slot == "pet_type" else [])
             if hint:
                 qr = qr + ["Hubungi admin"]
-            self._reply(res, M.RETRY[slot].format(layanan=self._bookable_labels()) + hint, qr)
+            
+            # Bagian ada yang diubah Hanna 
+            pet_name = st.slots.get("pet_name") or "anabulnya"
+            self._reply(
+                res,
+                M.RETRY[slot].format(
+                    layanan=self._bookable_labels(),
+                    pet_name=pet_name,
+                ) + hint,
+                qr,
+            )
             return
         if st.handover:                                # handover terjadi saat mengisi slot
             return
@@ -968,7 +1048,8 @@ class ChatbotAI:
             if idx < len(st.alternatives):
                 return st.alternatives[idx]
         return None
-
+    
+    # Bagian ada yang diubah Hanna 
     def _fill_slot(self, slot: str, text: str, st: ConversationState, res: ChatResult) -> tuple[bool, str]:
         """Mengisi satu slot. Mengembalikan (berhasil, prefix_pesan)."""
         s = st.slots
@@ -991,6 +1072,13 @@ class ChatbotAI:
                 return False, ""
             s["owner_phone"] = v
             return True, ""
+        
+        if slot == "owner_address":
+            v = text.strip()
+            if not v:
+                return False, ""
+            s["owner_address"] = v
+            return True, ""
 
         if slot == "pet_name":
             v = parse_pet_name(text.split(",")[0])
@@ -1008,6 +1096,56 @@ class ChatbotAI:
             if not v:
                 return False, ""
             s["pet_type"] = v
+            return True, ""
+        
+        if slot == "pet_breed":
+            v = text.strip()
+            if not v:
+                return False, ""
+            s["pet_breed"] = v
+            return True, ""
+
+        if slot == "pet_gender":
+            v = normalize(text)
+
+            if re.search(r"\b(jantan|male)\b", v):
+                s["pet_gender"] = "Jantan"
+            elif re.search(r"\b(betina|female)\b", v):
+                s["pet_gender"] = "Betina"
+            else:
+                return False, ""
+            return True, ""
+        
+        if slot == "pet_age":
+            v = text.strip().lower()
+
+            age_pattern = (
+                r"^(\d+)\s*(tahun|th|thn|bulan|bln|bl)?"
+                r"(?:\s+(\d+)\s*(bulan|bln|bl))?$"
+            )
+
+            match = re.fullmatch(age_pattern, v)
+
+            if not match:
+                return False, ""
+
+            years = int(match.group(1))
+            months = int(match.group(3) or 0)
+
+            if years > 50 or months > 11:
+                return False, ""
+
+            if years == 0 and months == 0:
+                return False, ""
+
+            s["pet_age"] = text.strip()
+            return True, ""
+        
+        if slot == "pet_color":
+            v = text.strip()
+            if not v:
+                return False, ""
+            s["pet_color"] = v
             return True, ""
 
         if slot == "keperluan":
@@ -1127,19 +1265,24 @@ class ChatbotAI:
         s = st.slots
         key_src = self._message_id or f"{s['owner_phone']}|{s['date']}|{s['time']}|{s['keperluan']}"
         payload = {
-            "idempotency_key": hashlib.sha1(key_src.encode()).hexdigest()[:16],
-            "owner_name": s["owner_name"],
-            "owner_phone": phone_to_62(s["owner_phone"]),
-            "pet_name": s["pet_name"],
-            "pet_type": _PET_TYPE_LABEL.get(s["pet_type"], s["pet_type"]),
-            "keperluan": s["keperluan"],
-            "keperluan_label": self.kb.label(s["keperluan"]),
-            "date": s["date"],
-            "time": s["time"],
-            "notes": s.get("notes"),
-            "channel": getattr(self, "_channel", "web"),
-            "layanan_detail": s.get("layanan_detail"),
-        }
+                "idempotency_key": hashlib.sha1(key_src.encode()).hexdigest()[:16],
+                "owner_name": s["owner_name"],
+                "owner_phone": phone_to_62(s["owner_phone"]),
+                "owner_address": s["owner_address"],
+                "pet_name": s["pet_name"],
+                "pet_type": _PET_TYPE_LABEL.get(s["pet_type"], s["pet_type"]),
+                "pet_breed": s["pet_breed"],
+                "pet_gender": s["pet_gender"],
+                "pet_age": s["pet_age"],
+                "pet_color": s["pet_color"],
+                "keperluan": s["keperluan"],
+                "keperluan_label": self.kb.label(s["keperluan"]),
+                "date": s["date"],
+                "time": s["time"],
+                "notes": s.get("notes"),
+                "channel": getattr(self, "_channel", "web"),
+                "layanan_detail": s.get("layanan_detail"),
+            }
         try:
             code = self.booking.create_booking(payload)
         except SlotTaken:
