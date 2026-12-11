@@ -1,229 +1,191 @@
-# 🤖 Clover Vet — Generative-AI Engineer
+# 🤖 Clover Vet — Generative AI Engineer
 
-> **Intent Classification & Generative AI for an AI-Powered Appointment Booking Chatbot**
+> Pengembangan Intent Classification dan Generative AI untuk Chatbot Pemesanan Appointment Clover Vet.
 
-## 📌 About This Repository
+## 📌 1. Tentang Repository
 
-This repository contains the AI Engineering components developed for the **Clover Vet Capstone Project — A26-CS123**.
+Repository ini berisi komponen AI Engineering yang dikembangkan untuk **Clover Vet Capstone Project — A26-CS123**.
 
-The AI system is designed to support the development of an intelligent chatbot that helps customers interact with Clover Vet Pamulang, particularly for appointment booking and initial inquiries about clinic services.
+Sistem AI ini dikembangkan untuk mendukung chatbot Clover Vet Pamulang dalam melayani interaksi pelanggan, khususnya terkait informasi layanan klinik, pertanyaan umum, dan proses booking appointment.
 
-The development focuses on two main AI components:
+Pengembangan sistem berfokus pada dua komponen utama:
 
-- **Intent Classification:** Identifies customer message intentions and determines the appropriate conversation flow.
-- **Generative AI:** Supports natural language understanding, information processing, and chatbot response generation.
+- **Intent Classification:** Mengidentifikasi maksud pesan pelanggan untuk membantu menentukan alur percakapan yang sesuai.
+- **Generative AI:** Membantu chatbot memahami informasi yang disampaikan pelanggan dan menghasilkan respons dalam bahasa alami.
 
-By combining Machine Learning and Generative AI, the system aims to provide a more structured and flexible customer interaction experience while supporting the centralized appointment booking process.
+Kedua komponen tersebut bekerja bersama untuk mendukung interaksi pelanggan yang lebih terstruktur dan membantu proses pengumpulan data booking.
 
-## 💡 Proposed AI Solution
+## 🧠 2. Komponen AI
 
-The proposed AI solution consists of two main components.
+### 2.1 Intent Classification
 
-### 1. 🧠 Intent Classification
+Intent Classification merupakan komponen Machine Learning yang bertugas mengidentifikasi maksud dari pesan pelanggan.
 
-Intent Classification is a Machine Learning component responsible for identifying the intention behind customer messages.
+Model mengelompokkan pesan ke dalam delapan kategori intent:
 
-It classifies incoming messages into predefined intent categories, allowing the chatbot system to determine the appropriate action or conversation flow.
-
-#### Intent Categories
-
-The initial intent categories include:
-
-| Intent | Description |
+| Intent | Deskripsi |
 |---|---|
-| `sapaan` | Identifies greetings and conversation openers. |
-| `booking` | Identifies customer requests related to appointment booking. |
-| `tanya_layanan` | Identifies questions about clinic services and treatments. |
-| `tanya_jam_lokasi` | Identifies questions about operating hours and clinic location. |
-| `tanya_harga` | Identifies questions about service prices. |
-| `darurat` | Identifies messages related to pet emergencies. |
-| `minta_admin` | Identifies requests to speak with a clinic administrator. |
-| `di_luar_konteks` | Identifies messages unrelated to the chatbot's intended scope. |
+| `sapaan` | Pesan sapaan, salam, atau ucapan terima kasih. |
+| `booking` | Permintaan untuk melakukan atau mengelola booking layanan klinik. |
+| `tanya_layanan` | Pertanyaan mengenai layanan dan tindakan klinik. |
+| `tanya_jam_lokasi` | Pertanyaan mengenai jam operasional dan lokasi klinik. |
+| `tanya_harga` | Pertanyaan mengenai harga layanan. |
+| `darurat` | Pesan terkait kondisi hewan yang membutuhkan penanganan segera. |
+| `minta_admin` | Permintaan untuk terhubung dengan admin atau staf klinik. |
+| `di_luar_konteks` | Pesan yang tidak berkaitan dengan ruang lingkup chatbot Clover Vet. |
 
-#### Model Development Approach
+Model dikembangkan menggunakan pendekatan text classification dengan TF-IDF dan algoritma Scikit-learn.
 
-The Intent Classification model uses a text classification approach based on TF-IDF and Scikit-learn.
+Dua algoritma yang dibandingkan dalam proses pengembangan adalah:
 
-The development includes:
+- Logistic Regression
+- Linear Support Vector Machine (Linear SVM)
 
-- Text preprocessing and normalization.
-- Feature extraction using TF-IDF.
-- Model training and comparison.
-- Model evaluation and performance analysis.
-- Confidence score evaluation and fallback handling.
+Model terbaik yang dipilih adalah **TF-IDF + Linear SVM**. Model disimpan menggunakan Joblib agar dapat dimuat secara lokal oleh aplikasi chatbot.
 
-The following algorithms are considered for model comparison:
+Selain menghasilkan prediksi intent, model juga menggunakan decision score dan threshold untuk membantu menentukan apakah hasil klasifikasi dapat diterima atau perlu ditangani melalui mekanisme fallback.
 
-- **Logistic Regression**
-- **Linear Support Vector Machine (Linear SVM)**
+### 2.2 ✨ Generative AI Chatbot
 
-The model produces two main outputs:
+Generative AI digunakan untuk mendukung kemampuan chatbot dalam memproses pesan dan menghasilkan respons secara alami.
 
-- **Intent Label:** The predicted category of the customer's message.
-- **Confidence Score:** A score representing the model's confidence in its prediction.
+Sistem mengintegrasikan **Google Gemini API** untuk mendukung pemrosesan bahasa dan interaksi percakapan sesuai kebutuhan.
 
-These outputs are used by the chatbot system to determine the next appropriate action.
+Kemampuan chatbot meliputi:
 
-### 2. ✨ Generative AI Chatbot
+- **Booking Appointment:** Membantu mengumpulkan informasi pemilik dan hewan melalui percakapan.
+- **Informasi Layanan:** Membantu menjawab pertanyaan pelanggan mengenai layanan klinik.
+- **Pemrosesan Informasi:** Membantu memahami dan mengolah informasi yang diberikan pelanggan.
+- **Respons Percakapan:** Menghasilkan respons berdasarkan konteks percakapan.
+- **Fallback dan Handover:** Mendukung penanganan pesan yang tidak dapat diproses melalui alur chatbot dan pengalihan kepada admin.
 
-Generative AI supports the chatbot's ability to process customer messages and generate natural language responses.
+Generative AI digunakan secara selektif sesuai kebutuhan percakapan. Tidak semua pesan pelanggan harus diproses menggunakan Gemini API.
 
-The system integrates **Google Gemini API** to support conversational interactions and selected language-processing tasks.
+## 🔄 3. Alur Kerja Sistem
 
-Its intended capabilities include:
+Secara umum, alur interaksi chatbot berlangsung sebagai berikut:
 
-- **Appointment Booking Assistance:** Helps collect appointment information through conversation.
-- **Information Processing:** Supports the understanding and extraction of information provided by customers.
-- **Service Information:** Helps respond to initial questions about Clover Vet and its services.
-- **Conversational Responses:** Generates responses based on the context and requirements of the conversation.
-- **Fallback Support:** Supports appropriate responses when the chatbot cannot handle a message through its predefined flow.
+1. **Pesan Pelanggan:** Pelanggan mengirimkan pesan melalui chatbot.
+2. **Preprocessing:** Pesan diproses dan dinormalisasi sebelum diklasifikasikan.
+3. **Intent Classification:** Model memprediksi kategori intent dari pesan pelanggan.
+4. **Penentuan Alur Percakapan:** Aplikasi menentukan tindakan yang sesuai berdasarkan hasil klasifikasi dan kondisi percakapan.
+5. **Pemrosesan Chatbot:** Chatbot menjalankan alur yang sesuai, seperti sapaan, menjawab pertanyaan, memulai booking, atau mengalihkan percakapan kepada admin.
+6. **Generative AI:** Gemini API digunakan apabila diperlukan untuk pemrosesan bahasa atau penyusunan respons.
+7. **Respons Pelanggan:** Chatbot memberikan respons sesuai konteks percakapan.
+8. **Pemrosesan Booking:** Informasi booking yang telah dikumpulkan diteruskan ke backend untuk validasi dan penyimpanan.
 
-Generative AI is used selectively based on the intent and requirements of each conversation. Not every customer message requires a generative AI response.
+### Penanganan Intent
 
-## 🔄 AI System Workflow
+Setiap kategori intent memiliki penanganan yang berbeda:
 
-The following workflow describes how Intent Classification and Generative AI support chatbot interactions.
-
-1. **Customer Message:** The customer sends a message through the chatbot.
-2. **Text Preprocessing:** The incoming message is normalized before classification.
-3. **Intent Classification:** The model predicts the customer's intent and generates a confidence score.
-4. **Intent Routing:** The application backend determines the appropriate conversation flow based on the predicted intent.
-5. **Chatbot Processing:** The system executes the corresponding action, such as greeting the customer, answering an inquiry, starting a booking flow, or requesting admin assistance.
-6. **Generative AI Processing:** Gemini API is used when generative language processing is required.
-7. **Response Generation:** The chatbot provides an appropriate response to the customer.
-8. **Booking Data Processing:** For booking requests, the collected information is passed to the backend for validation and further processing.
-
-### Intent Handling Overview
-
-The chatbot uses different handling strategies depending on the predicted intent.
-
-| Intent | Handling Strategy |
+| Intent | Penanganan |
 |---|---|
-| `sapaan` | Provides a greeting and available options. |
-| `booking` | Starts the appointment booking flow and supports information collection. |
-| `tanya_layanan` | Provides information based on available clinic information. |
-| `tanya_jam_lokasi` | Provides predefined operating hours and location information. |
-| `tanya_harga` | Directs the customer to the clinic administrator for price information. |
-| `darurat` | Provides emergency guidance and directs the customer to contact or visit the clinic. |
-| `minta_admin` | Directs the conversation to an administrator. |
-| `di_luar_konteks` | Provides a polite response and redirects the conversation to the chatbot's supported topics. |
+| `sapaan` | Memberikan sapaan dan pilihan layanan yang tersedia. |
+| `booking` | Mengarahkan pelanggan ke alur pengumpulan informasi booking. |
+| `tanya_layanan` | Memberikan informasi terkait layanan klinik. |
+| `tanya_jam_lokasi` | Memberikan informasi jam operasional dan lokasi klinik. |
+| `tanya_harga` | Mengarahkan pelanggan untuk mendapatkan informasi harga dari admin. |
+| `darurat` | Memberikan arahan untuk segera menghubungi atau mengunjungi klinik. |
+| `minta_admin` | Mengalihkan percakapan kepada admin. |
+| `di_luar_konteks` | Memberikan respons yang sesuai dan mengarahkan kembali percakapan ke topik yang didukung chatbot. |
 
-**Note:** The backend manages intent routing and application logic. Intent Classification itself is responsible for predicting the message category, not executing the booking process or generating chatbot responses.
+**Catatan:** Intent Classification bertugas memprediksi kategori pesan. Pengelolaan kondisi percakapan, penentuan alur booking, dan komunikasi dengan backend ditangani oleh komponen aplikasi chatbot.
 
-## 🏗️ System Architecture
+## 🏗️ 4. Arsitektur dan Integrasi Sistem
 
-The AI components are designed to work alongside the main application backend.
+Komponen AI bekerja bersama aplikasi utama Clover Vet melalui integrasi dengan backend.
 
-The general architecture consists of:
+Komponen utama sistem meliputi:
 
-- **Intent Classification API:** Receives customer messages and returns predicted intent labels and confidence scores.
-- **Application Backend:** Handles routing, booking logic, validation, and communication between system components.
-- **Generative AI Integration:** Connects to Gemini API when language-processing or response-generation capabilities are required.
-- **Database:** Stores relevant application data, including booking information and conversation history.
+- **Chatbot Application:** Mengelola percakapan, kondisi percakapan, dan alur interaksi pelanggan.
+- **Intent Classification Model:** Memproses pesan dan menghasilkan prediksi intent.
+- **Generative AI Integration:** Menghubungkan chatbot dengan Gemini API untuk kebutuhan pemrosesan bahasa.
+- **Application Backend:** Mengelola logika aplikasi, validasi booking, dan komunikasi dengan database.
+- **Database:** Menyimpan data aplikasi, termasuk informasi booking dan riwayat percakapan.
 
-The Intent Classification model is developed using Python and exposed through FastAPI, allowing the Node.js application backend to communicate with the model through an API.
+Dalam implementasi chatbot, model Intent Classification dimuat secara lokal menggunakan Joblib melalui modul `SklearnIntentClassifier`. Dengan demikian, proses klasifikasi pesan tidak memerlukan pemanggilan FastAPI secara terpisah pada setiap prediksi.
 
-## 🛠️ Technology Stack
+FastAPI juga disediakan sebagai REST API untuk pengujian dan penggunaan model secara terpisah, dengan dokumentasi endpoint melalui Swagger UI.
 
-| Technology | Purpose |
+## 🛠️ 5. Teknologi yang Digunakan
+
+| Teknologi | Kegunaan |
 |---|---|
-| Python | AI model development and implementation. |
-| Scikit-learn | Machine Learning model development. |
-| TF-IDF | Text feature extraction. |
-| Logistic Regression | Intent Classification algorithm. |
-| Linear SVM | Intent Classification comparison algorithm. |
-| Joblib | Model and pipeline serialization. |
-| FastAPI | Exposing the Intent Classification model through an API. |
-| Gemini API | Generative AI integration. |
-| Swagger / OpenAPI | API documentation and exploration. |
-| pytest | Automated testing. |
+| Python | Pengembangan model dan komponen AI. |
+| Scikit-learn | Pengembangan model klasifikasi intent. |
+| TF-IDF | Ekstraksi fitur teks. |
+| Logistic Regression | Algoritma pembanding dalam pengembangan model. |
+| Linear SVM | Algoritma klasifikasi intent terpilih. |
+| Joblib | Penyimpanan dan pemuatan model. |
+| FastAPI | Penyediaan REST API untuk pengujian model. |
+| Google Gemini API | Integrasi Generative AI. |
+| Swagger / OpenAPI | Dokumentasi dan pengujian REST API. |
+| pytest | Pengujian otomatis. |
 
-## 📊 Model Evaluation
+## 📊 6. Dataset dan Evaluasi Model
 
-The Intent Classification model will be evaluated to measure its ability to identify customer message categories accurately.
+Dataset Intent Classification terdiri dari **804 data**, dengan komposisi:
 
-The evaluation process includes:
+- 91 data percakapan pelanggan yang telah diberi label.
+- 713 data sintetis yang dikembangkan berdasarkan data percakapan pelanggan.
 
-- Comparing Logistic Regression and Linear SVM.
-- Evaluating model performance using a test dataset.
-- Measuring precision, recall, and F1-score.
-- Analyzing performance across individual intent categories.
-- Considering class distribution and potential data imbalance.
-- Determining an appropriate confidence threshold for fallback handling.
+Dataset digunakan untuk proses preprocessing, pelatihan, validasi, dan evaluasi model.
 
-The evaluation results will be documented to support model selection and further improvements.
+Model Logistic Regression dan Linear SVM dibandingkan menggunakan proses tuning hyperparameter dengan GridSearchCV. Pemilihan model mempertimbangkan performa klasifikasi, khususnya Macro F1-Score.
 
-## 🧪 Dataset and Data Usage
+Hasil evaluasi model terpilih pada test dataset:
 
-### Intent Classification Dataset
+| Metrik | Hasil |
+|---|---:|
+| Accuracy | 0.82 |
+| Macro Precision | 0.83 |
+| Macro Recall | 0.83 |
+| Macro F1-Score | 0.82 |
 
-The intent classification dataset consists of synthetic customer messages created to represent possible interactions with the Clover Vet chatbot.
+Model dan detail pengembangannya didokumentasikan lebih lanjut di folder `intent-classification/`.
 
-- An initial dataset is generated based on the defined intent categories and their respective scopes.
-- The starter dataset is submitted to Clover Vet for validation to ensure that the example messages and intent labels are relevant to the clinic's communication context.
-- Feedback from the UMKM is used to refine the dataset and its labeling guidelines.
-- The dataset is used for intent classification model development and evaluation.
+## 📁 7. Struktur Repository
 
-### Data Usage and Privacy
+Repository ini memisahkan komponen chatbot dan pengembangan model Intent Classification agar pengelolaan serta dokumentasinya lebih terstruktur.
 
-- All datasets used for development and testing are synthetic.
-- No real customer personal information or historical patient records are included in the project datasets.
-- Synthetic datasets are used for model development, testing, and MVP demonstration.
+```text
+clover-vet-genai-engineer/
+│
+├── chatbot/
+│   └── ...
+│
+├── intent-classification/
+│   ├── Notebook/
+│   ├── data/
+│   ├── models/
+│   ├── src/
+│   ├── tests/
+│   ├── requirements.txt
+│   └── readme.md
+│
+└── README.md
+```
 
-## 📦 Key Deliverables
+Keterangan:
 
-The planned AI Engineering deliverables include:
+- `chatbot/`: Implementasi chatbot dan integrasi komponen AI.
+- `intent-classification/`: Dataset, notebook pengembangan, model terlatih, source code, pengujian, dan dokumentasi Intent Classification.
+- `README.md`: Dokumentasi utama repository.
 
-### 🧠 Intent Classification
-- Intent classification dataset.
-- Text preprocessing and normalization implementation.
-- TF-IDF feature extraction pipeline.
-- Trained classification model.
-- Model comparison and evaluation results.
-- Serialized model artifacts.
-- Model documentation.
+## 👥 8. Pengembangan Tim
 
-### ✨ Generative AI
-- Gemini API integration.
-- Chatbot prompts and response handling.
-- Booking information processing support.
-- Fallback and error-handling mechanisms.
-- Generative AI documentation.
+Repository ini merupakan bagian dari Clover Vet Capstone Project — A26-CS123.
 
-### 🔗 API & Integration
-- FastAPI implementation for Intent Classification.
-- API documentation using Swagger / OpenAPI.
-- Integration support for the main application backend.
-- API and model testing documentation.
+Pengembangan AI Engineering dilakukan melalui kolaborasi dengan:
 
-*These deliverables represent the planned development outputs and will be updated as implementation progresses.*
+- **Data Science Specialist (DS):** Mendukung penyediaan dan analisis data.
+- **AI-Fullstack Developer (FS):** Mengintegrasikan komponen AI dengan backend dan frontend aplikasi.
 
-## 📁 Repository Structure
-
-The repository is organized to support the development of Intent Classification and Generative AI components.
-
-The directory structure and implementation details will be documented as development progresses.
-
-## 🚀 Getting Started
-
-Installation instructions, environment configuration, dependencies, and execution steps will be provided based on the final implementation.
-
-API usage examples and model execution instructions will also be included to support integration and testing.
-
-## 👥 Development Context
-
-This repository is part of the Clover Vet Capstone Project — A26-CS123.
-
-The AI Engineering learning path collaborates with:
-
-- **Data Science Specialist (DS):** Provides prepared datasets, data documentation, and analytical support.
-- **AI-Fullstack Developer (FS):** Integrates AI components with the application backend and frontend.
-
-The AI Engineering team is responsible for developing and evaluating the AI components and supporting their integration into the overall Clover Vet application.
+Tim AI Engineering bertanggung jawab mengembangkan, mengevaluasi, dan mengintegrasikan komponen AI untuk mendukung sistem chatbot Clover Vet.
 
 ---
 
 <p align="center">
   🤖 <b>Clover Vet — AI Engineering</b><br>
-  <i>Understanding customer intent, enabling smarter conversations.</i>
+  <i>Memahami maksud pelanggan untuk mendukung interaksi chatbot yang lebih cerdas.</i>
 </p>
