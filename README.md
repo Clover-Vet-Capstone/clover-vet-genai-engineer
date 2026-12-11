@@ -151,18 +151,12 @@ Repository ini memisahkan komponen chatbot dan pengembangan model Intent Classif
 ```text
 clover-vet-genai-engineer/
 │
-├── chatbot/
+├── clovervet-chatbot/
 │   └── ...
 │
 ├── intent-classification/
-│   ├── Notebook/
-│   ├── data/
-│   ├── models/
-│   ├── src/
-│   ├── tests/
-│   ├── requirements.txt
-│   └── readme.md
-│
+│   └── ...
+│   
 └── README.md
 ```
 
