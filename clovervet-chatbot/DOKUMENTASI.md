@@ -8,7 +8,7 @@ integrasi untuk setiap anggota tim. Penjelasan teknis per fitur ada di [README.m
 | Modul | `clover-vet-genai-engineer/clovervet-chatbot` (Python) |
 | Penanggung jawab | Saphira (AE-2, integrasi Gemini dan Generative AI) |
 | Status per | 14 Desember 2026 (form booking revisi Hanna, pembatasan pertanyaan di luar konteks, model AE-1 versi 2, perbaikan hasil evaluasi percakapan) |
-| Uji otomatis | 347 uji lulus (`python -m pytest -q tests`) |
+| Uji otomatis | 368 uji lulus (`python -m pytest -q tests`) |
 | Cara backend memanggil | Layanan HTTP `server.py`: `POST /chatbot/balas` (bagian 3) |
 | Backend yang diacu | `clover-vet-ai-fullstack` branch `be/api-lanjutan`, commit `44ceb7e` (revisi Alda 25 Nov) |
 
@@ -28,7 +28,7 @@ Daftar isi:
 Pelanggan (WhatsApp / web)
    │ pesan
    ▼
-Backend Node.js (Alda): webhook Evolution  ── belum ada, lihat bagian 4.1 poin 2
+Backend Node.js (Alda): webhook Evolution (routes/webhook.js, services/webhookEvolution.js)
    │ simpan pesan, ambil state_chatbot room ini
    │ POST /chatbot/balas  (header X-Chatbot-Key)
    ▼
@@ -166,7 +166,7 @@ menyebut **Clover Vet Pamulang** dan link Google Maps `https://maps.app.goo.gl/q
 
 ### 2.10 Pengujian
 
-347 uji otomatis: 281 untuk fitur chatbot (sudah disesuaikan dengan form booking baru, 2.12) dan 66 untuk
+368 uji otomatis: 302 untuk fitur chatbot (sudah disesuaikan dengan form booking baru, 2.12) dan 66 untuk
 pertanyaan di luar konteks (2.13). Setiap skenario percakapan dijalankan dua kali: dengan model AE-1 asli dan dengan baseline
 kata kunci. `tests/fake_backend.py` meniru API Alda, termasuk mode `legacy=True` untuk backend lama. Semua uji
 memakai Gemini tiruan; perilaku dengan Gemini asli sudah dicoba manual lewat CLI.
@@ -318,6 +318,37 @@ Belum diubah: "sabtu depan" pada hari Senin dibaca Gemini sebagai Sabtu minggu i
 ekstraksi mengharapkan Sabtu minggu berikutnya (26 Des). Ungkapan ini memang ambigu, dan tanggal lengkap tampil di
 recap sehingga pelanggan bisa mengoreksi. Ras juga belum dicek terhadap jenis hewan (ras "Persia" untuk anjing
 diterima).
+
+### 2.16 Uji lewat webhook Alda dan perbaikan nama pemilik (14 Desember 2026)
+
+Update `main` backend (PR #6) sudah berisi webhook Evolution (`routes/webhook.js`, `services/webhookEvolution.js`,
+`services/chatbot.js`), kolom `percakapan.state_chatbot`, reset `handover` saat admin menyalakan chatbot lagi, dan
+nama field booking yang sama dengan chatbot (`owner_address`, `pet_gender`, `pet_color`). Webhook diuji lokal dengan
+`WEBHOOK_SIMULASI=1` (balasan dicatat, tidak dikirim ke WhatsApp):
+
+| Skenario | Hasil |
+|---|---|
+| Sapaan, tanya harga grooming kucing | Dibalas per bubble, harga dari katalog database |
+| Kucing kejang dan mulut berbusa | Pesan darurat, `chatbot_aktif = false`, `darurat = true`, pesan berikutnya tidak dibalas bot |
+| "mau ngomong sama admin aja" | Handover `minta_admin`, bot diam sesudahnya |
+| Booking dijawab satu per satu | Sampai recap dengan alamat, ras, jenis kelamin, umur, warna |
+
+Masalah yang ditemukan ada di sisi chatbot: "nama saya Rina, alamat Jl. Merpati No. 5, Pamulang" ditolak karena
+`parse_owner_name` hanya menerima pesan yang isinya nama saja, lalu pesan berikutnya (data hewan, tanggal) dibuang
+dan Clovie mengulang kalimat yang sama. Perbaikannya:
+
+1. `parsers.parse_owner_name` memotong pesan di koma, angka, atau kata penanda data lain (alamat, no/hp/wa, kucing,
+   tanggal, jam, dan, dari, ya, ...) sebelum memeriksa nama. Pesan yang diawali penanda tetap ditolak utuh, jadi
+   "kucingnya suka gigit" dan "mau tanya dulu" tetap bukan nama.
+2. `parsers.parse_address_hint` mengambil alamat sesudah kata "alamat" sampai penanda data berikutnya ("No. 5" tetap
+   bagian alamat; yang memotong hanya "no hp"/"no wa").
+3. `engine._save_other_booking_data`: di langkah nama, alamat, jenis hewan, layanan, tanggal, jam, dan nomor HP yang
+   disebut di pesan yang sama ikut disimpan, hanya dengan aturan (pesan ini berisi nama dan alamat, jadi tidak
+   dikirim ke Gemini). Kalau nama belum ada tetapi data lain tercatat, balasannya
+   "Noted kak, tanggal dan jam udah saya catat 😊 / Tinggal nama pemesannya aja ya kak, contohnya Rina 🙏".
+
+Kedua skenario diulang lewat webhook dan berhasil: nama dan alamat sekaligus langsung lanjut ke nama hewan, dan
+tanggal yang disebut sebelum nama tidak ditanya ulang.
 
 ---
 
@@ -788,11 +819,10 @@ Yang bisa dibantu:
 
 ## 5. Yang masih terbuka
 
-1. **Webhook WhatsApp di backend yang memanggil chatbot.** Layanan HTTP chatbot sudah ada (`server.py`,
-   bagian 3). Yang belum ada adalah sisi backend: `services/chatbot.js` dan webhook Evolution (bagian 4.1
-   poin 2, contoh kode di bagian 3.7).
-2. **Tempat menyimpan state chatbot** (bagian 4.1 poin 3), dan cara mengembalikan percakapan dari admin ke
-   bot (bagian 4.1 poin 4).
+1. **Uji dengan WhatsApp sungguhan.** Webhook, penyimpanan state, dan nama field booking sudah dikerjakan Alda
+   dan lolos uji simulasi (2.16). Yang belum: mendaftarkan webhook ke instance Evolution dan mencoba dari HP.
+2. **Pelanggan kembali ke bot sendiri** (mengetik "menu" saat chatbot mati). Saat ini hanya admin yang bisa
+   menyalakan chatbot lagi (bagian 4.1 poin 4).
 3. **Tempat layanan chatbot dijalankan saat demo/produksi.** Layanan perlu berjalan di mesin yang bisa
    dijangkau backend, bersama `models/best_model.joblib`, dan dengan `CHATBOT_HOST=0.0.0.0` bila mesinnya
    berbeda. Perlu disepakati bersama Alda.
@@ -808,7 +838,6 @@ Yang bisa dibantu:
 9. **Data latih `di_luar_konteks` untuk model AE-1** (bagian 4.4). Model versi 2 sudah menolak sebagian besar
    topik di luar daftar kata. Yang tersisa: pertanyaan medis lanjutan yang terbaca `minta_admin`/`sapaan`, dan
    kalimat dengan kata "daftar"/"jadwal"/"harga" untuk hal lain ("daftar bpjs", "jadwal konser").
-10. **Field booking baru di backend Alda** (bagian 4.1 poin 7).
 
 ---
 
@@ -830,5 +859,5 @@ Yang bisa dibantu:
 | `server.py` | Layanan HTTP untuk backend (`POST /chatbot/balas`, `GET /health`) |
 | `clovervet_ai/envfile.py` | Pembaca `.env` untuk `cli.py` dan `server.py` |
 | `cli.py` | Mencoba chatbot di terminal (tanpa menulis ke database) |
-| `tests/` | 347 uji (66 di antaranya pertanyaan di luar konteks, set uji di `tests/data/`); `fake_backend.py` meniru API Alda, `test_server.py` menguji layanan HTTP |
+| `tests/` | 368 uji (66 di antaranya pertanyaan di luar konteks, set uji di `tests/data/`); `fake_backend.py` meniru API Alda, `test_server.py` menguji layanan HTTP |
 | `scripts/uji_di_luar_konteks.py` | Tabel hasil uji pertanyaan di luar konteks untuk README |

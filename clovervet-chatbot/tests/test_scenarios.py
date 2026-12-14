@@ -330,6 +330,63 @@ def test_kalimat_bukan_nama_ditolak(convo):
     assert convo.state["state"] == "waiting_owner_name" and "namanya aja" in r.reply
 
 
+@pytest.mark.parametrize("teks, nama", [
+    ("nama saya Rina, alamat Jl. Merpati No. 5 Pamulang", "Rina"),
+    ("Rina, kucing saya Mochi", "Rina"),
+    ("Rina 081234567890", "Rina"),
+    ("atas nama Rina ya kak", "Rina"),
+    ("saya Budi Santoso dari Pamulang", "Budi Santoso"),
+    ("Siti Nurhaliza kak", "Siti Nurhaliza"),
+    ("Hanna", "Hanna"),
+    ("kucingnya suka gigit", None),
+    ("mau tanya dulu", None),
+    ("kucing saya sakit", None),
+    ("tanggal 21/11 jam 10 pagi", None),
+])
+def test_nama_pemilik_diambil_dari_pesan_campuran(teks, nama):
+    from clovervet_ai.parsers import parse_owner_name
+    assert parse_owner_name(teks) == nama
+
+
+@pytest.mark.parametrize("teks, alamat", [
+    ("nama saya Rina, alamat Jl. Merpati No. 5, Pamulang", "Jl. Merpati No. 5, Pamulang"),
+    ("Rina, alamat: Perum Griya Asri Blok C2 No. 7, kucing saya Mochi", "Perum Griya Asri Blok C2 No. 7"),
+    ("alamat di Jl. Melati 3 no hp 081234567890", "Jl. Melati 3"),
+    ("Rina", None),
+])
+def test_alamat_diambil_dari_pesan_campuran(teks, alamat):
+    from clovervet_ai.parsers import parse_address_hint
+    assert parse_address_hint(teks) == alamat
+
+
+def test_nama_dan_alamat_dalam_satu_pesan(convo):
+    # ditemukan saat uji webhook: pesan ini dulu ditolak dan Clovie terus mengulang pertanyaan nama
+    convo.say("mau booking grooming kucing")
+    convo.say("nama saya Rina, alamat Jl. Merpati No. 5, Pamulang")
+    assert convo.state["slots"]["owner_name"] == "Rina"
+    assert convo.state["slots"]["owner_address"] == ALAMAT
+    assert convo.state["state"] == "waiting_owner_phone"
+    convo.say("081234567890")
+    assert convo.state["state"] == "waiting_pet_name"          # alamat tidak ditanya ulang
+
+
+def test_nama_diikuti_data_hewan(convo):
+    convo.say("mau booking")
+    convo.say("Rina, kucing saya Mochi")
+    assert convo.state["slots"]["owner_name"] == "Rina"
+    assert convo.state["slots"]["pet_type"] == "kucing"
+
+
+def test_data_lain_dicatat_saat_menunggu_nama(convo):
+    convo.say("mau booking grooming kucing")
+    r = convo.say("tanggal 21/11 jam 10 pagi")
+    assert convo.state["state"] == "waiting_owner_name"
+    assert (convo.state["slots"]["date"], convo.state["slots"]["time"]) == ("2026-11-21", "10:00")
+    assert "tanggal dan jam udah saya catat" in r.reply and "Tinggal nama" in r.reply
+    _say_all(convo, "Rina", "081234567890", ALAMAT, "Mochi", *DETAIL_HEWAN)
+    assert convo.state["state"] == "waiting_notes"             # tanggal dan jam tidak ditanya ulang
+
+
 # ---------------------------------------------------------------- data asli tim (katalog dari database, data booking)
 
 def test_harga_dijawab_gemini_dari_katalog(convo, llm):

@@ -174,6 +174,19 @@ RETRY = {
     "date": "Maksud kakak tanggal berapa ya? 😊 Contohnya besok, Sabtu, {contoh_tgl}, atau {contoh_tgl_panjang}",
     "time": "Maksud kakak jam berapa ya? 😊 Contohnya jam 10, setengah 2 siang, atau jam 4 sore",
 }
+NOTED_STILL_NEED_NAME = ("Noted kak, {fields} udah saya catat 😊\n\n"
+                         "Tinggal nama pemesannya aja ya kak, contohnya Rina 🙏")
+
+
+def join_labels(labels: list[str]) -> str:
+    """["tanggal", "jam"] -> "tanggal dan jam"; tiga atau lebih -> "a, b, dan c"."""
+    if len(labels) <= 1:
+        return "".join(labels)
+    if len(labels) == 2:
+        return f"{labels[0]} dan {labels[1]}"
+    return ", ".join(labels[:-1]) + f", dan {labels[-1]}"
+
+
 RETRY_ADMIN_HINT = "\n\nKalo lebih gampang, kakak juga bisa bilang \"admin\" biar dibantu admin kami 🙏"
 
 RESUME = "Lanjut booking tadi ya kak, saya masih butuh {label} 😊\n\n"
