@@ -65,14 +65,17 @@ class AISettings:
     gemini_timeout_s: float = 10.0
     intent_threshold: float = 0.30        # threshold awal AE-1 (belum final, lihat notebook training)
     # Threshold khusus darurat: lebih rendah karena salah lewat lebih berbahaya daripada salah tangkap.
-    # Di validation_data.csv semua prediksi darurat model memang darurat (presisi 100%), dan skor
-    # teks asing hanya ~0,15, jadi 0,20 masih di atas derau.
+    # Model AE-1 versi 2 menangkap semua darurat di validation_data.csv, dan teks acak ("qwerty zxcv")
+    # mendapat skor darurat ~0,12, jadi 0,20 masih di atas derau.
     emergency_threshold: float = 0.20
     # Di atas ambang ini tebakan darurat model langsung dipercaya. Di antara emergency_threshold dan ambang
-    # ini model ragu (darurat asli dan keluhan ringan sama-sama ~0,2-0,3): bila Gemini aktif, konsultasi
-    # Gemini menilai urgensinya dan bila Gemini gagal tetap dianggap darurat. EMERGENCY_RX (kejang, muntah
-    # darah, racun, dll) berlaku di skor berapa pun. Contoh: "buruk rupa" 0,20; "digigit ular" 0,24.
-    emergency_threshold_consult: float = 0.35
+    # ini model ragu: bila Gemini aktif, konsultasi Gemini menilai urgensinya dan bila Gemini gagal tetap
+    # dianggap darurat. EMERGENCY_RX (kejang, muntah darah, racun, dll) berlaku di skor berapa pun.
+    # Diukur pada model AE-1 versi 2 (word + char TF-IDF, 14 Des 2026): darurat asli yang lolos aturan kata
+    # kunci mendapat 0,43-0,47 ("makan lily lalu muntah dan lemas", "kaki membengkak besar"), sedangkan keluhan
+    # biasa sampai 0,36 ("muntah terus dari pagi"), "bersin terus dari kemarin" 0,29, "buruk rupa" 0,25.
+    # Versi 1 memakai 0,35; di versi 2 itu membuat "muntah terus dari pagi" langsung di-handover sebagai darurat.
+    emergency_threshold_consult: float = 0.40
     max_unclear: int = 2                  # 2x tidak dipahami -> handover
     max_field_retry: int = 2              # 2x jawaban slot tidak valid -> tawarkan admin
     session_ttl_minutes: int = 30

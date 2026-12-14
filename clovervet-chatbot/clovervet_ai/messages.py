@@ -168,7 +168,7 @@ RETRY = {
     "pet_type": "Maaf kak, anabulnya kucing, anjing, kelinci, hamster, atau hewan lain? 🙏",
     "pet_breed": "Maaf kak, boleh sebutkan ras hewannya? Kalo tidak tahu, bilang saja ya kak 🙏",
     "pet_gender": "{pet_name} jantan atau betina ya kak? 😊",
-    "pet_age": "Maaf kak, boleh sebutkan umur {pet_name}? Misalnya 2 bulan atau 1 tahun 🙏",
+    "pet_age": "Maaf kak, boleh sebutkan umur {pet_name}? Misalnya 2 bulan atau 1 tahun. Kalo ga tau, bilang aja ya kak 🙏",
     "pet_color": "Boleh sebutkan warna bulu {pet_name} kak? 😊",
     "keperluan": "Maaf kak, layanan yang bisa dibooking lewat chat ada {layanan}. Mau yang mana kak? 🙏",
     "date": "Maksud kakak tanggal berapa ya? 😊 Contohnya besok, Sabtu, 20/11, atau 20 November",
