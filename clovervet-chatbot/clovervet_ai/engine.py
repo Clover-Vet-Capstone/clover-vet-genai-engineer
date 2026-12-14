@@ -36,7 +36,7 @@ from .knowledge import KnowledgeBase
 from .llm import LLMClient, LLMUnavailable, OfflineLLM
 from .prompts import consult_input
 from .masking import PIIMasker, assert_no_pii
-from .parsers import (display_phone, find_phone, normalize_phone, parse_date, parse_owner_name,
+from .parsers import (display_phone, find_phone, normalize_phone, parse_address_hint, parse_date, parse_owner_name,
                       parse_pet_name, parse_pet_type, parse_time, parse_yes_no, phone_to_62, refuses_booking)
 from .ports import BookingPort, BookingRejected, BookingUnavailable, DuplicateBooking, SlotTaken
 from .state import REQUIRED_SLOTS, SLOT_LABEL, STATE_TO_SLOT, ConversationState, State
@@ -724,6 +724,17 @@ class ChatbotAI:
             if ext:
                 self._merge_extraction(ext, st, only=missing_llm)
 
+    def _save_other_booking_data(self, text: str, st: ConversationState, res: ChatResult) -> list[str]:
+        """Simpan data booking yang disebut di pesan langkah nama pemilik, hanya dengan aturan (tanpa Gemini).
+        Mengembalikan slot yang baru terisi."""
+        before = set(st.slots)
+        if "owner_address" not in st.slots:
+            addr = parse_address_hint(text)
+            if addr:
+                st.slots["owner_address"] = addr
+        self._opportunistic_fill(text, st, res, use_llm=False, skip="owner_name")
+        return [k for k in st.slots if k not in before and k in SLOT_LABEL]
+
     def _extract(self, text: str, st: ConversationState, res: ChatResult, asking: str):
         masked = self._masked(text, st)
         if masked is None:
@@ -1021,6 +1032,15 @@ class ChatbotAI:
         if not ok:
             st.field_retry += 1
             hint = M.RETRY_ADMIN_HINT if st.field_retry >= self.cfg.max_field_retry else ""
+            if slot == "owner_name":
+                # Nama belum ada, tapi data lain yang disebut (tanggal, jam, alamat, ...) tetap dicatat
+                # supaya pelanggan tidak mengulang dan tidak menerima kalimat yang persis sama terus.
+                saved = self._save_other_booking_data(text, st, res)
+                # jenis hewan saja ("kucingnya suka gigit") disimpan tanpa dikomentari
+                if any(k != "pet_type" for k in saved):
+                    self._reply(res, M.NOTED_STILL_NEED_NAME.format(
+                        fields=M.join_labels([SLOT_LABEL[k] for k in saved])) + hint)
+                    return
             if prefix:                             # validasi tanggal/jam sudah menulis alasan
                 self._reply(res, prefix.strip() + hint)
                 if slot == "keperluan":
@@ -1118,10 +1138,9 @@ class ChatbotAI:
             if not v:
                 return False, ""
             s["owner_name"] = v
-            if "owner_phone" not in s:
-                ph = find_phone(text)
-                if ph:
-                    s["owner_phone"] = ph
+            # "nama saya Rina, alamat Jl. Merpati 5, kucing saya ..." : data lain di pesan yang sama ikut
+            # disimpan supaya tidak ditanya ulang. Hanya aturan, karena pesan ini berisi nama dan alamat.
+            self._save_other_booking_data(text, st, res)
             return True, ""
 
         if slot == "owner_phone":                     # tidak pernah dikirim ke Gemini

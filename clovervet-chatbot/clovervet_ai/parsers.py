@@ -36,15 +36,51 @@ _NOT_NAME_WORDS = {
 }
 
 
+# Awal bagian pesan yang sudah bukan nama, mis. "Rina, alamat ...", "Rina 0812...", "Rina kucing saya Mochi".
+# Pemotongan hanya dipakai kalau ada teks sebelum penanda, jadi "kucingnya suka gigit" tetap ditolak utuh.
+_NAME_STOP_RX = re.compile(
+    r"\s*[,;/\n]|\s+(?=\+?\d)|\s+\b(?:alamat(?:nya)?|almt|no|nomor|nomer|hp|wa|telp|telepon|kucing(?:nya)?|"
+    r"anjing(?:nya)?|kelinci|hamster|anabul(?:nya)?|hewan(?:nya)?|umur|tanggal|tgl|jam|mau|untuk|buat|dan|di|"
+    r"dari|yang|ya)\b",
+    re.I,
+)
+
+
 def parse_owner_name(text: str) -> str | None:
-    t = re.sub(r"[!?.,]+$", "", (text or "").strip())
-    t = _NAME_PREFIX_RX.sub("", t).strip()
+    t = _NAME_PREFIX_RX.sub("", (text or "").strip()).strip()
+    m = _NAME_STOP_RX.search(t)
+    if m and m.start() > 0:
+        t = t[:m.start()]
+    t = re.sub(r"[!?.,]+$", "", t).strip()
     t = re.sub(r"\s*,?\s*(kak|ka|kk|dok)$", "", t, flags=re.I).strip()
     if not _NAME_OK_RX.match(t) or len(t.split()) > 5:
         return None
     if any(w.lower().strip(".'-") in _NOT_NAME_WORDS for w in t.split()):
         return None
     return " ".join(w.capitalize() if w.islower() else w for w in t.split())
+
+
+_ADDRESS_HINT_RX = re.compile(
+    r"\balamat(?:nya)?(?:\s+(?:saya|aku|rumah|rumahnya))?\s*(?:di\s+|:\s*)?(?P<isi>.+)", re.I | re.S)
+# Penanda data lain sesudah alamat. "No. 5" tetap bagian alamat; yang memotong hanya "no hp"/"no wa".
+_ADDRESS_END_RX = re.compile(
+    r"\s*[,;\n]?\s*\b(?:no(?:mor|mer)?\.?\s*(?:hp|wa|telp)|hp|wa|kucing(?:nya| saya| aku)?|anjing(?:nya| saya| aku)?|"
+    r"kelinci|hamster|anabul(?:nya)?|nama (?:kucing|anjing|hewan|anabul)|tanggal|tgl|jam|umur)\b",
+    re.I,
+)
+
+
+def parse_address_hint(text: str) -> str | None:
+    """Alamat yang disebut dengan kata "alamat" di tengah pesan lain, mis. "Rina, alamat Jl. Merpati 5"."""
+    m = _ADDRESS_HINT_RX.search(text or "")
+    if not m:
+        return None
+    isi = m.group("isi")
+    end = _ADDRESS_END_RX.search(isi)
+    if end:
+        isi = isi[:end.start()]
+    isi = re.sub(r"[\s,;.!?]+$", "", isi).strip()
+    return isi if len(isi) >= 5 else None
 
 
 def normalize_phone(raw: str) -> str | None:
