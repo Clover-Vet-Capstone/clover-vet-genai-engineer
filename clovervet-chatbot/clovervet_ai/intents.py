@@ -71,7 +71,7 @@ EMERGENCY_RX = _rx(
     r"\b(napas|nafas) (lewat|pakai|dari) mulut", r"\bjatuh dari (lantai|ketinggian|atas|balkon|atap)",
     r"\b(susah|sulit|tidak bisa) (melahirkan|lahiran)", r"\b(bab|pup|berak|eek) (berdarah|darah)",
     r"\bperut(nya)? (kembung|keras|membesar|begah)", r"\b(mengejan|ngeden) (terus|lama)",
-    # darurat asli yang skor model AE-1-nya rendah (0,14-0,33), jadi harus tertangkap aturan
+    # darurat asli yang skor model AE-1-nya rendah (versi 1: 0,14-0,33; versi 2: 0,25-0,36), jadi harus tertangkap aturan
     r"\b(tidak|gak|ga) (bisa|kuat) (berdiri|bangun)\b", r"\bngos ?-?ngosan\b", r"\bterengah",
     r"\b(digigit|dipatuk|kena gigit) ular\b", r"\bgusi(nya)? (pucat|biru|putih)\b",
     r"\bperut(nya)? (bengkak|kembung) (keras|besar)", r"\bbola mata(nya)? (keluar|menonjol|copot)",
@@ -239,7 +239,8 @@ class KeywordIntentClassifier:
 
 
 class SklearnIntentClassifier:
-    """Model AE-1 (Hanna): `best_model.joblib`, Pipeline TF-IDF + LinearSVC.
+    """Model AE-1 (Hanna): `best_model.joblib`. Versi 2 (14 Des 2026): Pipeline FeatureUnion
+    (TF-IDF kata 1-2 gram + TF-IDF karakter `char_wb` 3-5 gram, bobot karakter 1,75) + LinearSVC (C=0,2).
 
     - Input model = preprocess_for_model(teks), sama dengan kolom `text_normalized`
       saat training. Teks mentah tidak boleh langsung masuk model.

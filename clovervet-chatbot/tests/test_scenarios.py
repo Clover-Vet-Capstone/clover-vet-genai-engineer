@@ -658,6 +658,14 @@ def test_darurat_ragu_dinilai_gemini_darurat(llm, port, kb):
     assert c.state["handover"] and any(e["type"] == "emergency" for e in r.events)
 
 
+def test_darurat_skor_di_bawah_040_dinilai_gemini(llm, port, kb):
+    # model AE-1 versi 2 memberi "muntah terus dari pagi" skor darurat 0,36: masih ragu, Gemini yang menilai
+    c = _bot_ragu(llm, port, kb, "muntah terus", score=0.36)
+    llm.consults["muntah"] = ConsultAnswer(relevant=True, urgency="biasa", answer="Muntah bisa karena banyak hal kak.")
+    r = c.say("kucing saya muntah terus dari pagi")
+    assert not c.state["handover"] and "banyak hal" in r.reply
+
+
 def test_darurat_skor_tinggi_langsung_darurat(llm, port, kb):
     c = _bot_ragu(llm, port, kb, "gemetar", score=0.52)
     r = c.say("kucing saya gemetar dan lemas")
