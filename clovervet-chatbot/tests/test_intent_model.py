@@ -77,8 +77,13 @@ def test_model_asli_pesan_jelas(real_model, text, label):
 
 
 def test_skor_model_asli_untuk_teks_asing_rendah(real_model):
-    # teks yang tidak ada di kosakata TF-IDF hanya dapat skor ~0.15 (1/8 kelas), jauh di bawah threshold
-    assert real_model.predict("qwerty zxcv").score < 0.2
+    # teks acak tidak boleh dijawab dengan yakin: skornya di bawah ambang intent (0,30), jadi engine minta
+    # klarifikasi; skor daruratnya juga di bawah ambang darurat (0,20). Model versi 2 memberi
+    # di_luar_konteks 0,22 (versi 1: sapaan 0,15)
+    from clovervet_ai.config import AISettings
+    cfg = AISettings()
+    assert real_model.predict("qwerty zxcv").score < cfg.intent_threshold
+    assert real_model.scores("qwerty zxcv")["darurat"] < cfg.emergency_threshold
 
 
 def test_skor_rendah_dibantu_aturan(real_model):
@@ -98,6 +103,6 @@ def test_model_darurat_skor_rendah_tetap_dialihkan(real_model):
     from clovervet_ai.knowledge import KnowledgeBase
     from clovervet_ai.ports import MockBookingPort
     bot = ChatbotAI(real_model, None, KnowledgeBase.from_files(), MockBookingPort(), AISettings())
-    text = "min kucingku muntah-muntah terus dan matanya melotot tidak fokus"   # darurat, skor model ~0,34
+    text = "min kucingku muntah-muntah terus dan matanya melotot tidak fokus"   # darurat (versi 1: 0,34; versi 2: 0,43)
     r = bot.handle(text)
     assert r.intent == "darurat" and {"type": "emergency"} in r.events

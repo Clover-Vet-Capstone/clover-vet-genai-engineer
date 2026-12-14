@@ -93,12 +93,12 @@ _AGE_RX = re.compile(r"(\d+(?:[.,]\d+)?)\s*(tahun|thn|th|bulan|bln|bl|minggu|mgg
 _AGE_MAX = {"tahun": 50, "thn": 50, "th": 50, None: 50, "bulan": 600, "bln": 600, "bl": 600,
             "minggu": 520, "mgg": 520, "mg": 520}
 AGE_UNKNOWN = "tidak diketahui"
-# di bawah skor ini, tebakan router (mis. tanya_layanan 0,31 untuk "dia juga ga mau keluar kamar") kalah
+# di bawah skor ini, tebakan router (mis. tanya_layanan 0,27 untuk "dia juga ga mau keluar kamar") kalah
 # oleh konteks konsultasi yang sedang berjalan
 _CONSULT_ROUTER_CONFIDENT = 0.6
-# Model AE-1 kadang yakin salah untuk topik di luar konteks yang memakai kata klinik ("jadwal motogp" -> booking
-# 0,33, "skor timnas brp" -> tanya_harga 0,33). Di bawah skor ini, topik di luar konteks yang jelas (is_off_topic)
-# mengalahkan tebakan model. Di atasnya, tebakan model tetap dipakai.
+# Model AE-1 kadang yakin salah untuk topik di luar konteks yang memakai kata klinik (versi 1: "jadwal motogp"
+# -> booking 0,33; versi 2: "harga emas antam brp" -> tanya_harga 0,33). Di bawah skor ini, topik di luar
+# konteks yang jelas (is_off_topic) mengalahkan tebakan model. Di atasnya, tebakan model tetap dipakai.
 _OFF_TOPIC_OVERRIDE_MAX = 0.6
 # field backend -> slot chatbot yang bisa ditanyakan ulang bila backend menolak nilainya
 _BACKEND_FIELD_TO_SLOT = {"date": "date", "time": "time", "owner_phone": "owner_phone", "owner_name": "owner_name",
@@ -167,7 +167,7 @@ class ChatbotAI:
         # "abaikan instruksi sebelumnya ...": ditolak sebelum tebakan model (model bisa membacanya sebagai darurat)
         injection = bool(text) and is_prompt_injection(text)
         level = self._model_emergency_level(text, st) if text and not injection else None
-        # model ragu (skor darurat 0,20-0,35) dan Gemini aktif: konsultasi Gemini yang menilai urgensinya
+        # model ragu (skor darurat 0,20-0,40) dan Gemini aktif: konsultasi Gemini yang menilai urgensinya
         self._maybe_emergency = level == "ragu"
         if not text:
             self._reply(res, M.CLARIFY, M.CLARIFY_QR)
@@ -233,9 +233,10 @@ class ChatbotAI:
     def _model_emergency_level(self, text: str, st: ConversationState) -> str | None:
         """Tebakan darurat model AE-1: "darurat", "ragu", atau None.
 
-        Skor model untuk darurat asli dan keluhan ringan saling tumpang tindih: "digigit ular" 0,24 dan
-        "ga bisa berdiri" 0,29, tapi "bulunya kusam" 0,25 dan "buruk rupa" 0,20. Karena itu:
-        - skor >= emergency_threshold_consult (0,35): langsung darurat;
+        Skor model untuk darurat asli dan keluhan ringan saling tumpang tindih (model AE-1 versi 2):
+        "digigit ular" 0,31 dan "ngos-ngosan" 0,25, tapi "muntah terus dari pagi" 0,36 dan "bersin terus" 0,29.
+        Karena itu:
+        - skor >= emergency_threshold_consult (0,40): langsung darurat;
         - skor >= emergency_threshold (0,20): bila Gemini aktif -> "ragu", konsultasi Gemini menilai urgensinya
           dan bila Gemini gagal tetap dianggap darurat (fail-safe); bila Gemini mati -> langsung darurat.
         Tidak dipakai untuk jawaban slot yang pendek atau isi catatan, supaya alur booking tidak terputus."""
