@@ -46,6 +46,11 @@ _STATUS_KEYS = ("price_status", "status")
 _HIDDEN_PRICE_STATUS = {"perlu_konfirmasi", "needs_confirmation", "unavailable"}
 _PRICE_IN_TEXT = re.compile(r"rp\s*\.?\s*\d", re.I)
 _RETRY_S = 60.0                     # jeda coba ulang setelah backend gagal (dibatasi TTL)
+def _words(text: str) -> set[str]:
+    """Kata dalam teks yang sudah dinormalisasi, tanpa tanda baca."""
+    return set(re.findall(r"[a-z0-9]+", normalize(text)))
+
+
 _PRICE_STOPWORDS = {
     "harga", "biaya", "tarif", "berapa", "brp", "kak", "ka", "kakak", "dok", "ya", "yah", "ga", "gak", "nggak",
     "untuk", "buat", "utk", "yang", "yg", "di", "ke", "dan", "atau", "saya", "aku", "mau", "tanya", "ingin",
@@ -327,13 +332,15 @@ class KnowledgeBase:
         supaya "harga steril kucing" tidak mengembalikan semua layanan kucing.
         """
         animals = {"kucing", "anjing"}
-        q = {w for w in normalize(question).split() if w not in _PRICE_STOPWORDS}
+        # hanya kata, bukan tanda baca: normalize() memisahkan koma jadi token sendiri, dan "oh oke, kalau ..."
+        # sempat cocok dengan "Antar-jemput hewan (>3 km, tambahan per km)" lewat koma itu (evaluasi 14 Des)
+        q = {w for w in _words(question) if w not in _PRICE_STOPWORDS}
         q_animals, q_words = q & animals, q - animals
         if not q_words:
             return []
         scored = []
         for it in self.catalog:
-            words = set(normalize(it["layanan"]).split()) | set(normalize(it["kategori"]).split())
+            words = _words(it["layanan"]) | _words(it["kategori"])
             overlap = len(q_words & words)
             if not overlap:
                 continue

@@ -77,6 +77,15 @@ EMERGENCY_RX = _rx(
     r"\bperut(nya)? (bengkak|kembung) (keras|besar)", r"\bbola mata(nya)? (keluar|menonjol|copot)",
 )
 
+# Nama layanan lalu "berapa" = tanya harga, kecuali "berapa" diikuti satuan ("vaksin berapa kali", "rawat inap
+# berapa hari", "steril umur berapa bulan", "grooming berapa lama"): itu pertanyaan layanan, bukan harga.
+_SERVICE_PRICE_RX = re.compile(
+    r"\b(grooming|groom|mandi(in)?|steril|sterilisasi|kebiri|vaksin|vaksinasi|potong kuku|cukur|rapid test|"
+    r"usg|x ?ray|rontgen|pet hotel|penitipan|titip|konsultasi|konsul|periksa|pemeriksaan|check ?up|cek (darah|lab)|"
+    r"scaling|rawat inap|opname|operasi|cabut gigi|lepas jahitan|antar ?jemput|home visit|house call)\b"
+    r".{0,40}?\b(berapa|brp)\b(?!\s*(kali|x\b|hari|malam|minggu|bulan|tahun|jam|menit|lama|kg|kilo|ekor|orang|dosis))"
+)
+
 _KEYWORDS: dict[Intent, list[tuple[re.Pattern, float]]] = {
     Intent.BOOKING: [
         (_rx(r"\bbook(ing)?\b", r"\breservasi", r"\bdaftar", r"\bappointment", r"\bjanji temu"), 2.0),
@@ -90,6 +99,8 @@ _KEYWORDS: dict[Intent, list[tuple[re.Pattern, float]]] = {
         (_rx(r"\b(disc|diskon|promo|potongan)\b", r"\bfree\b", r"\bgratis\b"), 1.6),
         (_rx(r"\brp\.?\s?\d", r"\d+[.,]000"), 1.5),
         (_rx(r"\b(berapa|brp)\b\s*\??$"), 0.8),
+        # pertanyaan harga lanjutan tanpa kata "harga": "oke kak, kalau grooming anjing berapa?"
+        (_SERVICE_PRICE_RX, 2.0),
     ],
     Intent.TANYA_JAM_LOKASI: [
         (_rx(r"\bjam (buka|tutup|operasional|berapa)", r"\bbuka\b", r"\btutup\b", r"\blibur\b"), 2.0),
@@ -324,7 +335,8 @@ def has_booking_cue(text: str) -> bool:
 
 def has_price_cue(text: str) -> bool:
     norm = normalize(text)
-    return any(rx.search(norm) for rx, _ in _KEYWORDS[Intent.TANYA_HARGA][:3])
+    return (any(rx.search(norm) for rx, _ in _KEYWORDS[Intent.TANYA_HARGA][:3])
+            or bool(_SERVICE_PRICE_RX.search(norm)))
 
 
 def wants_existing_booking_change(text: str) -> bool:

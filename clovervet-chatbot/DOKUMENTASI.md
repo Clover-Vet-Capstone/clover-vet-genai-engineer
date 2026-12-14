@@ -7,8 +7,8 @@ integrasi untuk setiap anggota tim. Penjelasan teknis per fitur ada di [README.m
 |---|---|
 | Modul | `clover-vet-genai-engineer/clovervet-chatbot` (Python) |
 | Penanggung jawab | Saphira (AE-2, integrasi Gemini dan Generative AI) |
-| Status per | 14 Desember 2026 (form booking revisi Hanna, pembatasan pertanyaan di luar konteks, model AE-1 versi 2) |
-| Uji otomatis | 329 uji lulus (`python -m pytest -q tests`) |
+| Status per | 14 Desember 2026 (form booking revisi Hanna, pembatasan pertanyaan di luar konteks, model AE-1 versi 2, perbaikan hasil evaluasi percakapan) |
+| Uji otomatis | 347 uji lulus (`python -m pytest -q tests`) |
 | Cara backend memanggil | Layanan HTTP `server.py`: `POST /chatbot/balas` (bagian 3) |
 | Backend yang diacu | `clover-vet-ai-fullstack` branch `be/api-lanjutan`, commit `44ceb7e` (revisi Alda 25 Nov) |
 
@@ -166,7 +166,7 @@ menyebut **Clover Vet Pamulang** dan link Google Maps `https://maps.app.goo.gl/q
 
 ### 2.10 Pengujian
 
-329 uji otomatis: 263 untuk fitur chatbot (sudah disesuaikan dengan form booking baru, 2.12) dan 66 untuk
+347 uji otomatis: 281 untuk fitur chatbot (sudah disesuaikan dengan form booking baru, 2.12) dan 66 untuk
 pertanyaan di luar konteks (2.13). Setiap skenario percakapan dijalankan dua kali: dengan model AE-1 asli dan dengan baseline
 kata kunci. `tests/fake_backend.py` meniru API Alda, termasuk mode `legacy=True` untuk backend lama. Semua uji
 memakai Gemini tiruan; perilaku dengan Gemini asli sudah dicoba manual lewat CLI.
@@ -279,6 +279,45 @@ ringan ini diserahkan ke admin sebagai darurat. Ini disengaja: tanpa Gemini tida
 lebih baik salah tangkap daripada darurat terlewat. Dengan Gemini aktif hal ini tidak terjadi. Opsi yang
 dipertimbangkan dan tidak dipilih: darurat mulai 0,40 juga tanpa Gemini, dengan atau tanpa kalimat peringatan di
 template konsultasi.
+
+### 2.15 Evaluasi percakapan dengan Gemini asli dan perbaikannya (14 Desember 2026)
+
+Dievaluasi dengan model AE-1 versi 2 dan Gemini asli (`gemini-3.1-flash-lite`), katalog tiruan uji, booking ke
+`MockBookingPort` (tidak ada yang ditulis ke backend):
+
+| Pengujian | Hasil |
+|---|---|
+| Ekstraksi data booking (`evaluation.run_extraction_eval`, 11 kasus) | 10/11 kasus, 97% field benar |
+| Jawaban FAQ (`evaluation.run_faq_eval`, 12 kasus) | 12/12 |
+| 15 percakapan utuh: booking, multi-intent, interupsi, konsultasi, darurat, di luar konteks, identitas bot, admin, dosis obat, prompt injection, berduka, komplain, "mahal", layanan nonaktif | Booking selesai sampai kode booking; aturan keamanan dan persona berjalan. 3 masalah, diperbaiki di bawah |
+
+Masalah dan perbaikannya (semuanya punya uji di `tests/test_scenarios.py`):
+
+1. **Pertanyaan harga lanjutan tidak dijawab.** "oh oke, kalau grooming anjing berapa?" dibalas sapaan, "oh gitu,
+   kalau steril anjing berapa?" dibalas klarifikasi, dengan model maupun baseline kata kunci. Kalimat "X berapa?"
+   tanpa kata "harga" mendapat skor model di bawah 0,30, lalu aturan kata kunci membaca "oke"/"makasih" sebagai
+   sapaan. Perbaikan:
+   - `intents._SERVICE_PRICE_RX`: nama layanan lalu "berapa" = tanya harga, kecuali diikuti satuan ("vaksin berapa
+     kali", "rawat inap berapa hari", "steril umur berapa bulan", "grooming berapa lama"). Dipakai aturan kata kunci
+     dan `has_price_cue`.
+   - `engine._route`: bila model membaca sapaan tetapi pesannya pertanyaan, aturan kata kunci yang menangkap isi
+     pertanyaannya dipakai ("makasih kak, btw grooming anjing berapa?").
+   - `knowledge.price_lookup` memecah kata tanpa tanda baca. Sebelumnya koma di "oh oke, kalau …" cocok dengan koma di
+     "Antar-jemput hewan (>3 km, tambahan per km)", sehingga harga grooming anjing (tidak ada di katalog) dijawab tarif
+     antar-jemput. Sekarang pertanyaan itu diteruskan ke admin karena harganya tidak ada di katalog.
+2. **"pikir pikir dulu deh" dibalas "belum nangkep maksudnya"** bila tawaran booking sudah dilepas (mis. sesudah
+   "mahal"). Sekarang "pikir-pikir"/"mahal" tanpa tawaran yang berjalan dibalas penutup sopan, dengan nilai `intent`
+   `sapaan` (tidak menambah nilai baru di 3.4).
+3. **Contoh tanggal di form booking tetap "20/11"**, jadi di Desember contohnya tanggal yang sudah lewat. Sekarang
+   `messages.date_examples` memakai tanggal seminggu dari hari ini (atau batas terjauh booking bila lebih dekat).
+
+Dampak ke set berlabel (tanpa Gemini): `intent_dataset.csv` 93 → 94 benar, `validation_data.csv` tetap 109/120, uji
+di luar konteks tetap 25/25 dan 10/10, darurat asli tetap tidak ada yang terlewat.
+
+Belum diubah: "sabtu depan" pada hari Senin dibaca Gemini sebagai Sabtu minggu ini (20 Des), sedangkan set uji
+ekstraksi mengharapkan Sabtu minggu berikutnya (26 Des). Ungkapan ini memang ambigu, dan tanggal lengkap tampil di
+recap sehingga pelanggan bisa mengoreksi. Ras juga belum dicek terhadap jenis hewan (ras "Persia" untuk anjing
+diterima).
 
 ---
 
@@ -791,5 +830,5 @@ Yang bisa dibantu:
 | `server.py` | Layanan HTTP untuk backend (`POST /chatbot/balas`, `GET /health`) |
 | `clovervet_ai/envfile.py` | Pembaca `.env` untuk `cli.py` dan `server.py` |
 | `cli.py` | Mencoba chatbot di terminal (tanpa menulis ke database) |
-| `tests/` | 329 uji (66 di antaranya pertanyaan di luar konteks, set uji di `tests/data/`); `fake_backend.py` meniru API Alda, `test_server.py` menguji layanan HTTP |
+| `tests/` | 347 uji (66 di antaranya pertanyaan di luar konteks, set uji di `tests/data/`); `fake_backend.py` meniru API Alda, `test_server.py` menguji layanan HTTP |
 | `scripts/uji_di_luar_konteks.py` | Tabel hasil uji pertanyaan di luar konteks untuk README |

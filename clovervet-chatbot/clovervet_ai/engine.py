@@ -264,6 +264,12 @@ class ChatbotAI:
         if (ir.source == "model" and ir.intent != Intent.DI_LUAR_KONTEKS and ir.score < _OFF_TOPIC_OVERRIDE_MAX
                 and is_off_topic(text)):
             return IntentResult(Intent.DI_LUAR_KONTEKS, 1.0, "rule")
+        if ir.source == "model" and ir.intent == Intent.SAPAAN and looks_like_question(text):
+            # "makasih kak, btw grooming anjing berapa?": basa-basi di depan tidak boleh menelan pertanyaannya.
+            # Model membacanya sapaan (0,32); aturan kata kunci yang menangkap pertanyaannya dipakai.
+            kr = self._rules_clf.predict(text)
+            if kr.intent not in (Intent.SAPAAN, Intent.DI_LUAR_KONTEKS) and kr.score >= self.cfg.intent_threshold:
+                return IntentResult(kr.intent, kr.score, "keyword_fallback")
         if ir.source != "model" or ir.score >= self.cfg.intent_threshold:
             return ir
         kr = self._rules_clf.predict(text)
@@ -366,6 +372,14 @@ class ChatbotAI:
         if self._maybe_emergency and not (has_explicit_booking_word(text) or has_price_cue(text)):
             res.intent = "konsultasi"
             self._consult(text, st, res, offer=True)
+            return
+        if (is_hesitant(text) or finds_it_pricey(text)) and not looks_like_question(text):
+            # "pikir pikir dulu deh" / "mahal ya" tanpa tawaran yang sedang berjalan (mis. sesudah tawaran
+            # dilepas): ditutup dengan sopan, bukan dibalas "belum nangkep maksudnya"
+            st.unclear_count = 0
+            st.offer_declined = True
+            res.intent = Intent.SAPAAN.value           # balasan penutup; tidak menambah nilai intent baru (3.4)
+            self._reply(res, M.PRICE_HESITATION if finds_it_pricey(text) else M.OFFER_DECLINED, [])
             return
 
         qr_map = {"booking jadwal": Intent.BOOKING, "info layanan": Intent.TANYA_LAYANAN,
@@ -828,7 +842,8 @@ class ChatbotAI:
         pet = s.get("pet_name")
         q = M.ASK[f].format(pet_name=pet or ("anabulnya" if f == "keperluan" else "Anabulnya"),
                             layanan=self._bookable_labels(),
-                            open=M.natural_time(self.rules.open_time), last=M.natural_time(self.rules.last_slot))
+                            open=M.natural_time(self.rules.open_time), last=M.natural_time(self.rules.last_slot),
+                            **M.date_examples(self._now.date(), self.rules.max_days_ahead))
         qr: list[str] = []
         if f == "pet_type":
             qr = M.PET_TYPE_QR
@@ -1023,6 +1038,7 @@ class ChatbotAI:
                 M.RETRY[slot].format(
                     layanan=self._bookable_labels(),
                     pet_name=pet_name,
+                    **M.date_examples(self._now.date(), self.rules.max_days_ahead),
                 ) + hint,
                 qr,
             )

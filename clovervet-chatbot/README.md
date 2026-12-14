@@ -208,7 +208,7 @@ pip install -r requirements.txt
 python -m pytest -q -p no:warnings tests
 ```
 
-329 uji: 263 untuk fitur chatbot (termasuk form booking baru) dan 66 untuk pertanyaan di luar konteks
+347 uji: 281 untuk fitur chatbot (termasuk form booking baru) dan 66 untuk pertanyaan di luar konteks
 (`tests/test_di_luar_konteks.py`, lihat bagian "Pengujian Pertanyaan di Luar Konteks").
 Jawaban contoh untuk form booking baru (alamat, ras, jenis kelamin, umur, warna bulu) ada di `tests/conftest.py`
 (`ALAMAT`, `DETAIL_HEWAN`). Setiap skenario percakapan (U-01–U-08, multi-intent, interupsi, masking, validasi jadwal,
