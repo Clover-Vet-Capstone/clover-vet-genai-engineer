@@ -141,11 +141,17 @@ NOT_BOOKABLE = ("Buat {label}, penjadwalannya dibantu langsung sama admin kami y
 # ---------------------------------------------------------------- alur booking
 BOOKING_START = "Baik kak, saya bantu bookingnya yaa 😊"
 
+# Bagian ada yang diubah Hanna 
 ASK = {
     "owner_name": "Kalo boleh tau, bookingnya atas nama siapa kak? 😊",
     "owner_phone": "Noted kak 😊 Boleh minta nomor WhatsApp yang bisa dihubungi?",
+    "owner_address": "Boleh minta alamat lengkap kakak? 😊",
     "pet_name": "Nama anabulnya siapa kak? 🐾",
     "pet_type": "{pet_name} itu kucing, anjing, kelinci, hamster, atau hewan lain kak?",
+    "pet_breed": "Ras {pet_name} apa ya kak? 😊",
+    "pet_gender": "{pet_name} jenis kelaminnya jantan atau betina kak?",
+    "pet_age": "Sekarang umur {pet_name} berapa ya kak? 😊",
+    "pet_color": "Warna bulu {pet_name} apa ya kak? 🐾",
     "keperluan": "Mau booking layanan apa kak buat {pet_name}? Bisa {layanan} 😊",
     "date": "Mau dibawa tanggal berapa kak? Misalnya besok, Sabtu, atau 20/11 😊",
     "time": "Mau jam berapa kak? Jadwalnya dari {open} sampe {last}, tiap 30 menit 😊",
@@ -153,11 +159,17 @@ ASK = {
 }
 PET_TYPE_QR = ["Kucing", "Anjing", "Kelinci", "Hamster", "Lainnya"]
 
+# Bagian ada yang diubah Hanna 
 RETRY = {
     "owner_name": "Maaf kak, boleh ditulis namanya aja? Contohnya Rina 🙏",
     "owner_phone": "Maaf kak, nomornya kayaknya kurang lengkap 🙏 Boleh ditulis ulang? Contohnya 0812xxxxxxxx",
+    "owner_address": "Maaf kak, boleh tulis alamat lengkapnya ya? 🙏",
     "pet_name": "Boleh ditulis nama anabulnya aja kak? Contohnya Mochi 🙏",
     "pet_type": "Maaf kak, anabulnya kucing, anjing, kelinci, hamster, atau hewan lain? 🙏",
+    "pet_breed": "Maaf kak, boleh sebutkan ras hewannya? Kalo tidak tahu, bilang saja ya kak 🙏",
+    "pet_gender": "{pet_name} jantan atau betina ya kak? 😊",
+    "pet_age": "Maaf kak, boleh sebutkan umur {pet_name}? Misalnya 2 bulan atau 1 tahun 🙏",
+    "pet_color": "Boleh sebutkan warna bulu {pet_name} kak? 😊",
     "keperluan": "Maaf kak, layanan yang bisa dibooking lewat chat ada {layanan}. Mau yang mana kak? 🙏",
     "date": "Maksud kakak tanggal berapa ya? 😊 Contohnya besok, Sabtu, 20/11, atau 20 November",
     "time": "Maksud kakak jam berapa ya? 😊 Contohnya jam 10, setengah 2 siang, atau jam 4 sore",
@@ -178,19 +190,38 @@ DAY_FULL = "Maaf kak, buat {date} udah penuh semua 🥺\n\nGimana kak, mau coba 
 DOCTOR_OFF = ("Sebagai info, drh. Indra libur tiap hari Rabu kak, jadi hari Rabu layanan medis ditangani "
               "drh. Syaiful ya 😊\n\n")
 
+# Bagian ada yang diubah Hanna 
 SUMMARY = ("Saya recap dulu ya kak 😊\n\n"
            "Nama Pemilik: {owner_name}\n"
            "Nomor WA: {phone}\n"
+           "Alamat: {owner_address}\n"
            "Hewan: {pet_name} ({pet_type})\n"
+           "Detail: Ras {pet_breed}, {pet_gender}, umur {pet_age}, warna bulu {pet_color}\n"
            "Layanan: {keperluan}\n"
            "Tanggal: {date_long}\n"
            "Jam: {time} WIB\n"
            "{notes_line}\n"
            "Udah bener kak? Kalo ada yang mau diubah bilang aja ya 🙏")
 SUMMARY_QR = ["Ya", "Ubah", "Batal"]
-CHOOSE_FIELD = ("Boleh kak 😊 Mau ubah yang mana? Nama pemilik, nomor WA, nama hewan, jenis hewan, layanan, "
-                "tanggal, jam, atau catatan?")
-CHOOSE_FIELD_QR = ["Nama pemilik", "Nomor WhatsApp", "Nama hewan", "Jenis hewan", "Keperluan", "Tanggal", "Jam", "Catatan"]
+CHOOSE_FIELD = (
+    "Boleh kak 😊 Mau ubah yang mana? Nama pemilik, nomor WA, alamat, nama hewan, jenis hewan, ras, jenis kelamin, umur, warna bulu, keperluan, tanggal, jam, atau catatan?"
+)
+CHOOSE_FIELD_QR = [
+    
+        "Nama pemilik",
+        "Nomor WhatsApp",
+        "Alamat pemilik",
+        "Nama hewan",
+        "Jenis hewan",
+        "Ras hewan",
+        "Jenis kelamin",
+        "Umur hewan",
+        "Warna bulu",
+        "Keperluan",
+        "Tanggal",
+        "Jam",
+        "Catatan",
+]
 CONFIRM_UNCLEAR = ("Maaf kak, datanya udah bener? Balas \"ya\" kalo udah bener, \"ubah\" kalo ada yang mau diganti, "
                    "atau \"batal\" kalo ga jadi ya 🙏")
 BOOKING_SUCCESS = ("Booking udah jadi yaa kak 🥰 Kodenya {code}\n\n"

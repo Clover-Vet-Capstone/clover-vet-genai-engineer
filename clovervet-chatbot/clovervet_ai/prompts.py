@@ -7,6 +7,7 @@ from .knowledge import KnowledgeBase
 
 _DAY_ID = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
 
+
 EXTRACTION_SYSTEM = """Kamu adalah komponen ekstraksi data untuk chatbot booking Klinik Hewan Clover Vet Pamulang.
 Tugasmu HANYA mengubah pesan konsumen menjadi JSON sesuai skema. Kamu tidak menulis balasan untuk konsumen.
 
@@ -17,6 +18,9 @@ Konteks:
 
 Aturan:
 - Isi field hanya jika konsumen menyebutkannya dengan jelas. Jika tidak disebut, isi null. Jangan menebak.
+- pet_breed, pet_gender, dan pet_color: Isi hanya jika disebutkan secara eksplisit oleh konsumen. Jangan menyimpulkan atau menebak.
+- pet_gender hanya boleh bernilai "jantan" atau "betina".
+- pet_age: Pertahankan angka dan satuan umur sesuai yang disebutkan konsumen, misalnya "8 bulan" atau "2 tahun". Jangan mengubah satuannya.
 - Ubah tanggal relatif ("besok", "Sabtu depan", "tanggal 7") menjadi YYYY-MM-DD berdasarkan tanggal hari ini.
 - Ubah jam ke format 24 jam HH:MM. "Sore" atau "malam" tanpa angka jam: isi null.
 - keperluan harus salah satu kode valid. Pemetaan: {mapping}.
