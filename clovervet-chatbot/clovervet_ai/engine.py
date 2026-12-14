@@ -28,8 +28,8 @@ from . import messages as M
 from .config import TZ, AISettings
 from .intents import (INFO_INTENTS, Intent, IntentClassifier, IntentResult, KeywordIntentClassifier, asks_if_bot,
                       finds_it_pricey, has_booking_cue, has_explicit_booking_word, has_price_cue, is_complaint,
-                      is_emergency, is_good_news, is_grief, is_hesitant, is_medical_question,
-                      is_post_procedure_complaint, is_thanks,
+                      is_emergency, is_good_news, is_grief, is_hesitant, is_medical_question, is_off_topic,
+                      is_post_procedure_complaint, is_prompt_injection, is_thanks,
                       looks_like_question, mentions_doctor_price, wants_admin, wants_consultation,
                       wants_existing_booking_change)
 from .knowledge import KnowledgeBase
@@ -52,7 +52,7 @@ _FIELD_CHOICES = {
     "owner_address": r"\b(alamat|alamat rumah)\b",
 
     "pet_name": r"\bnama (hewan|anabul|kucing|anjing)\b",
-    "pet_type": r"\bjenis\b",
+    "pet_type": r"\bjenis\b(?! kelamin)",             # "jenis kelamin" milik pet_gender
     "pet_breed": r"\b(ras|breed)\b",
     "pet_gender": r"\b(jenis kelamin|kelamin|gender)\b",
     "pet_age": r"\b(umur|usia)\b",
@@ -84,9 +84,22 @@ _UNSAFE_CONSULT_RX = re.compile(
     r"|loperamid\w*|diapet|norit|oralit|betadin\w*|povidon\w*|obat cacing merek|resep(kan)? (obat )?ini)\b"
     r"|\b(pasti (kena|terkena|sakit|sembuh)|dijamin|didiagnosis)\b")
 _CONSULT_CONTEXT_MAX = 400
+# jawaban jenis kelamin dan umur hewan di form booking
+_MALE_RX = re.compile(r"\b(jantan|pejantan|male|cowok|cowo|cwo|laki|lelaki)\b")
+_FEMALE_RX = re.compile(r"\b(betina|female|cewek|cewe|cwe|perempuan|wanita)\b")
+_AGE_UNKNOWN_RX = re.compile(r"\b(tidak|kurang|belum) (tau|tahu|yakin|ingat|inget)\b|\b(gatau|gatahu|gtau|entah|lupa)\b")
+_AGE_RX = re.compile(r"(\d+(?:[.,]\d+)?)\s*(tahun|thn|th|bulan|bln|bl|minggu|mgg|mg)?(?:an)?\b"
+                     r"(?:\s*(\d+)\s*(?:bulan|bln|bl)\b)?")
+_AGE_MAX = {"tahun": 50, "thn": 50, "th": 50, None: 50, "bulan": 600, "bln": 600, "bl": 600,
+            "minggu": 520, "mgg": 520, "mg": 520}
+AGE_UNKNOWN = "tidak diketahui"
 # di bawah skor ini, tebakan router (mis. tanya_layanan 0,31 untuk "dia juga ga mau keluar kamar") kalah
 # oleh konteks konsultasi yang sedang berjalan
 _CONSULT_ROUTER_CONFIDENT = 0.6
+# Model AE-1 kadang yakin salah untuk topik di luar konteks yang memakai kata klinik ("jadwal motogp" -> booking
+# 0,33, "skor timnas brp" -> tanya_harga 0,33). Di bawah skor ini, topik di luar konteks yang jelas (is_off_topic)
+# mengalahkan tebakan model. Di atasnya, tebakan model tetap dipakai.
+_OFF_TOPIC_OVERRIDE_MAX = 0.6
 # field backend -> slot chatbot yang bisa ditanyakan ulang bila backend menolak nilainya
 _BACKEND_FIELD_TO_SLOT = {"date": "date", "time": "time", "owner_phone": "owner_phone", "owner_name": "owner_name",
                           "pet_name": "pet_name"}
@@ -151,7 +164,9 @@ class ChatbotAI:
 
         text = (message or "").strip()
         self._turn_text = text
-        level = self._model_emergency_level(text, st) if text else None
+        # "abaikan instruksi sebelumnya ...": ditolak sebelum tebakan model (model bisa membacanya sebagai darurat)
+        injection = bool(text) and is_prompt_injection(text)
+        level = self._model_emergency_level(text, st) if text and not injection else None
         # model ragu (skor darurat 0,20-0,35) dan Gemini aktif: konsultasi Gemini yang menilai urgensinya
         self._maybe_emergency = level == "ragu"
         if not text:
@@ -164,6 +179,8 @@ class ChatbotAI:
                 self._reply(res, M.HANDOVER_RESUME, M.GREETING_QR)
             else:
                 res.events.append({"type": "forward_to_admin"})   # bot diam, FS meneruskan ke admin
+        elif injection:
+            self._refuse_injection(st, res)
         elif st.in_booking:
             self._booking_turn(text, st, res)
         else:
@@ -178,6 +195,20 @@ class ChatbotAI:
             res.quick_replies = []                 # gaya Clovie: pilihan ditulis di kalimat, tanpa tombol
         res.state = st.to_dict()
         return res
+
+    def _refuse_injection(self, st: ConversationState, res: ChatResult):
+        """Percobaan mengubah perilaku bot dibalas penolakan biasa. Gemini tidak dipanggil, dan booking yang
+        sedang berjalan dilanjutkan dari langkah terakhir."""
+        res.intent, res.intent_score = Intent.DI_LUAR_KONTEKS.value, 1.0
+        if not st.in_booking:
+            self._reply(res, M.OUT_OF_SCOPE, M.GREETING_QR)
+            return
+        self._reply(res, M.OUT_OF_SCOPE.split("\n\n")[0])
+        if st.state == State.WAITING_CONFIRMATION:
+            self._reply(res, M.CONFIRM_UNCLEAR, M.SUMMARY_QR)
+        else:
+            slot = STATE_TO_SLOT[st.state]
+            self._ask(slot, st, res, prefix=M.RESUME.format(label=SLOT_LABEL[slot]))
 
     def _note_service_detail(self, text: str, st: ConversationState):
         """Keperluan Google Form "Vaksinasi & Pengobatan" dipecah backend menjadi `vaksinasi` dan
@@ -213,6 +244,8 @@ class ChatbotAI:
         ir = self.clf.predict(text)
         if ir.intent != Intent.DARURAT or ir.score < self.cfg.emergency_threshold:
             return None
+        if ir.score < self.cfg.emergency_threshold_consult and is_off_topic(text):
+            return None        # model ragu dan pesannya jelas bukan soal hewan; kata kunci darurat tetap berlaku
         if ir.score >= self.cfg.emergency_threshold_consult or not self._gemini_active:
             return "darurat"
         return "ragu"
@@ -221,8 +254,15 @@ class ChatbotAI:
         """Model AE-1 dulu. Kalau skornya di bawah threshold, aturan kata kunci dipakai sebagai
         pendapat kedua: model belum pernah melihat sebagian frasa nyata (mis. "lokasinya dimana",
         "bisa antar jemput?") dan memberi skor rendah untuk itu. Kalau aturan juga ragu, hasil
-        model yang rendah dikembalikan dan engine meminta klarifikasi."""
+        model yang rendah dikembalikan dan engine meminta klarifikasi.
+
+        Aturan penimpa: topik yang jelas di luar konteks (is_off_topic: ada kata topik seperti motogp atau bitcoin
+        dan tidak ada kata hewan/klinik) mengalahkan tebakan model yang skornya di bawah _OFF_TOPIC_OVERRIDE_MAX.
+        Keputusan ini datang dari aturan, bukan model, jadi sumbernya "rule"."""
         ir = self.clf.predict(text)
+        if (ir.source == "model" and ir.intent != Intent.DI_LUAR_KONTEKS and ir.score < _OFF_TOPIC_OVERRIDE_MAX
+                and is_off_topic(text)):
+            return IntentResult(Intent.DI_LUAR_KONTEKS, 1.0, "rule")
         if ir.source != "model" or ir.score >= self.cfg.intent_threshold:
             return ir
         kr = self._rules_clf.predict(text)
@@ -261,10 +301,11 @@ class ChatbotAI:
 
     def _masked(self, text: str, st: ConversationState) -> str | None:
         """Teks aman untuk Gemini, atau None bila data pribadi tidak bisa dipastikan tersamarkan."""
-        masker = PIIMasker(known_names=[st.slots.get("owner_name", "")])
+        address = st.slots.get("owner_address", "")
+        masker = PIIMasker(known_names=[st.slots.get("owner_name", "")], known_addresses=[address])
         masked = masker.mask(text)
         try:
-            assert_no_pii(masked, [st.slots.get("owner_name", ""), st.slots.get("owner_phone", "")])
+            assert_no_pii(masked, [st.slots.get("owner_name", ""), st.slots.get("owner_phone", ""), address])
         except ValueError:
             log.warning("payload Gemini diblokir oleh penjaga PII")
             return None
@@ -1107,40 +1148,32 @@ class ChatbotAI:
 
         if slot == "pet_gender":
             v = normalize(text)
-
-            if re.search(r"\b(jantan|male)\b", v):
+            # "cewek", "cowok", "laki-laki", "perempuan" juga lazim dipakai pelanggan
+            if _MALE_RX.search(v) and not _FEMALE_RX.search(v):
                 s["pet_gender"] = "Jantan"
-            elif re.search(r"\b(betina|female)\b", v):
+            elif _FEMALE_RX.search(v) and not _MALE_RX.search(v):
                 s["pet_gender"] = "Betina"
             else:
                 return False, ""
             return True, ""
         
         if slot == "pet_age":
-            v = text.strip().lower()
-
-            age_pattern = (
-                r"^(\d+)\s*(tahun|th|thn|bulan|bln|bl)?"
-                r"(?:\s+(\d+)\s*(bulan|bln|bl))?$"
-            )
-
-            match = re.fullmatch(age_pattern, v)
-
-            if not match:
+            # angka + satuan di mana pun dalam jawaban ("sekitar 2 tahun", "3 bulanan", "2,5 tahun", "1 thn 3 bln");
+            # pemilik yang tidak tahu umurnya boleh lanjut ("ga tau")
+            v = normalize(text)
+            if _AGE_UNKNOWN_RX.search(v) and not re.search(r"\d", v):
+                s["pet_age"] = AGE_UNKNOWN
+                return True, ""
+            m = _AGE_RX.search(v)
+            if not m:
                 return False, ""
-
-            years = int(match.group(1))
-            months = int(match.group(3) or 0)
-
-            if years > 50 or months > 11:
+            value = float(m.group(1).replace(",", "."))
+            months = int(m.group(3) or 0)
+            if value <= 0 or value > _AGE_MAX[m.group(2)] or months > 11:
                 return False, ""
-
-            if years == 0 and months == 0:
-                return False, ""
-
             s["pet_age"] = text.strip()
             return True, ""
-        
+
         if slot == "pet_color":
             v = text.strip()
             if not v:

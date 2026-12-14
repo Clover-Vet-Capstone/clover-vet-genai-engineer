@@ -10,10 +10,12 @@ from clovervet_ai.intents import KeywordIntentClassifier
 from clovervet_ai.knowledge import KnowledgeBase
 from clovervet_ai.ports import HttpBookingPort
 
-from .conftest import FakeLLM
+from .conftest import ALAMAT, DETAIL_HEWAN, FakeLLM
 from .fake_backend import KEY, FakeBackend
 
-BOOKING = ("mau booking grooming kucing", "Rina", "Mochi", "besok", "jam 10", "tidak", "ya")
+# nomor WhatsApp tidak ditanya (sudah dari saluran); form booking Hanna: alamat, lalu detail hewan
+BOOKING = ("mau booking grooming kucing", "Rina", ALAMAT, "Mochi", *DETAIL_HEWAN, "besok", "jam 10", "tidak",
+           "ya")
 
 
 @pytest.fixture
@@ -54,7 +56,7 @@ def test_slot_yang_dibooking_di_cli_jadi_penuh(backend):
     for t in BOOKING:
         s.send(t)
     s.send("mau booking grooming kucing")
-    for t in ("Budi", "Kiko", "besok"):
+    for t in ("Budi", "Jl. Kenari No. 7, Pamulang", "Kiko", *DETAIL_HEWAN, "besok"):
         s.send(t)
     r = s.send("jam 10")
     assert "udah penuh" in r.reply and _writes(backend) == []

@@ -18,6 +18,11 @@ from .fake_backend import layanan_response
 # Sabtu, 14 November 2026 pukul 10.00 WIB
 NOW = datetime(2026, 11, 14, 10, 0, tzinfo=TZ)
 
+# Form booking sejak revisi Hanna (commit f77180f, 4 Des 2026): setelah nomor WhatsApp ditanya alamat pemilik,
+# dan setelah jenis hewan ditanya ras, jenis kelamin, umur, lalu warna bulu. Jawaban contoh untuk uji:
+ALAMAT = "Jl. Merpati No. 5, Pamulang"
+DETAIL_HEWAN = ("Persia", "betina", "2 tahun", "putih")
+
 
 class FakeLLM:
     """Pengganti Gemini untuk uji: jawaban ditentukan di tes, semua input direkam."""

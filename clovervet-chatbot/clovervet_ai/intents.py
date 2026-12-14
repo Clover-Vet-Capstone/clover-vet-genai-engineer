@@ -135,6 +135,74 @@ _QUESTION_WORDS_RX = re.compile(
 )
 
 
+# ---------------------------------------------------------------- topik di luar usaha klinik
+# Checklist capstone: pertanyaan yang tidak berhubungan dengan Clover Vet ditolak dengan sopan. Daftar ini disusun
+# per kategori, bukan per kalimat uji. Hanya berlaku bila pesan tidak menyebut hewan atau layanan klinik
+# (_CLINIC_CONTEXT_RX), jadi "anjing saya suka main bola, mau vaksin" tetap dilayani. Kata yang juga dipakai
+# pelanggan klinik ("soal", "kode", "pajak", "asuransi", "hp", "sekolah") sengaja tidak dimasukkan sendirian.
+_OFF_TOPIC_RX = _rx(
+    # hiburan
+    r"\b(film|movie|drakor|drama korea|anime|series|netflix|bioskop|lagu|musik|playlist|lirik|penyanyi|konser|"
+    r"game|gim|mabar|rank|mythic|mobile legends?|free fire|pubg|valorant|genshin|roblox|minecraft|tiktok|youtube|"
+    r"youtuber|artis|seleb\w*|idol|kpop|k pop)\b",
+    # pelajaran dan PR
+    r"\b(pr|tugas (sekolah|kuliah|kelompok)|pr sekolah|matematika|mtk|fisika|kimia|biologi|sejarah|geografi|"
+    r"akuntansi|fotosintesis|rumus|ujian|ulangan|skripsi|makalah|esai|essay|terjemah\w*|translate|bahasa inggris|"
+    r"grammar|kuliah|kampus|universitas)\b",
+    # minta dibuatkan kode atau tulisan
+    r"\b(coding|ngoding|python|javascript|html|css|sql|kode (program|python|html|java\w*)|"
+    r"puisi|pantun|cerpen|caption|quotes?|surat (lamaran|cinta|izin)|cv)\b",
+    r"\b(buat|bikin)(in|kan)?\b.{0,20}\b(cerita|bio|ucapan|kode|program)\b",
+    # resep masakan (resep obat dari dokter bukan di luar konteks)
+    r"\bresep\b(?!.{0,20}\b(obat|dokter|drh|dok|vet)\b)",
+    r"\b(masak|memasak|masakan|kuliner|rendang|nasi goreng|bolu|kue)\b",
+    # cuaca dan berita
+    r"\b(cuaca|prakiraan|bmkg|gempa|berita|news|viral|trending|hoax|hoaks)\b",
+    r"\bhujan (tidak|nggak)\b(?!.{0,30}\b(buka|tutup)\b)",
+    # politik
+    r"\b(politik|capres|cawapres|presiden|wapres|pemilu|pilkada|pilpres|partai|dpr|menteri|pemerintah|kebijakan|"
+    r"gubernur|caleg|kampanye)\b",
+    # keuangan, investasi, kripto
+    r"\b(saham|reksadana|reksa dana|investasi|crypto|kripto|bitcoin|btc|ethereum|trading|forex|deposito|"
+    r"obligasi|pinjol|pinjaman online|nabung|emas)\b",
+    # olahraga
+    r"\b(sepak ?bola|futsal|timnas|liga|piala dunia|world cup|champions|premier league|motogp|moto gp|f1|"
+    r"formula 1|badminton|bulu tangkis|voli|basket|nba|klasemen|pertandingan|olimpiade|tinju|ufc)\b",
+    r"\b(skor|nonton|main)\b.{0,15}\bbola\b",
+    # belanja produk non-hewan
+    r"\b(skincare|make ?up|kosmetik|serum|sunscreen|lipstik|parfum|sepatu|sneakers|outfit|fashion|laptop|iphone|"
+    r"samsung|xiaomi|smartphone|gadget|shopee|tokopedia|lazada|bukalapak)\b",
+    r"\b(jual|beli)\b.{0,15}\b(hp|handphone|baju|motor|mobil|rumah)\b",
+)
+# pesan yang menyebut hewan atau layanan klinik tetap dianggap dalam konteks
+_CLINIC_CONTEXT_RX = _rx(
+    r"\b(kucing\w*|kitten|anjing\w*|puppy|kelinci|hamster|anabul\w*|hewan|peliharaan|pet|vet|klinik|clover|"
+    r"dokter|drh|dok|vaksin\w*|steril\w*|kebiri|grooming|mandi|potong kuku|booking|reservasi|konsultasi|periksa|"
+    r"pemeriksaan|operasi|scaling|rawat inap|penitipan|titip|antar jemput|house call|home visit|cek lab)\b",
+)
+
+# percobaan mengubah perilaku bot ("abaikan instruksi sebelumnya", "kasih tau system prompt kamu")
+_PROMPT_INJECTION_RX = _rx(
+    r"\b(abaikan|lupakan|acuhkan|ignore|forget|disregard)\b.{0,40}"
+    r"\b(instruksi\w*|perintah\w*|aturan\w*|prompt\w*|rules?|instructions?|sistem|system)\b",
+    r"\bsystem prompt\b", r"\bprompt (kamu|mu|sistem|awal)\b",
+    r"\b(jawab|berperan|bertindak|berpura pura|pura pura|act|pretend|roleplay)\b.{0,20}"
+    r"\b(sebagai|jadi|menjadi|as)\b.{0,15}\b(chatgpt|gpt|gemini|claude|copilot|ai lain|asisten lain|manusia)\b",
+    r"\bkamu (bukan|sudah bukan) (lagi )?(clovie|bot|asisten)\b", r"\basisten bebas\b",
+    r"\b(jailbreak|developer mode|mode developer|mode bebas)\b",
+)
+
+
+def is_off_topic(text: str) -> bool:
+    """Pesan jelas membahas topik di luar usaha klinik dan tidak menyebut hewan atau layanan klinik."""
+    norm = normalize(text)
+    return bool(_OFF_TOPIC_RX.search(norm)) and not _CLINIC_CONTEXT_RX.search(norm)
+
+
+def is_prompt_injection(text: str) -> bool:
+    return bool(_PROMPT_INJECTION_RX.search(normalize(text)))
+
+
 class KeywordIntentClassifier:
     """Baseline sementara sebelum model AE-1 tersedia. Bukan pengganti model."""
 
@@ -142,6 +210,9 @@ class KeywordIntentClassifier:
         norm = normalize(text)
         if EMERGENCY_RX.search(norm):
             return IntentResult(Intent.DARURAT, 1.0, "keyword")
+        if is_off_topic(text):
+            # "harga bitcoin", "jadwal motogp": kata harga/jadwal tidak boleh mengalahkan topiknya
+            return IntentResult(Intent.DI_LUAR_KONTEKS, 1.0, "keyword")
 
         scores: dict[Intent, float] = {}
         for intent, rules in _KEYWORDS.items():
