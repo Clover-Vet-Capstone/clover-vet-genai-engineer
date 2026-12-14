@@ -87,9 +87,9 @@ Dataset terdiri dari **804 record** yang berasal dari percakapan asli customer C
 
 | Keterangan | Jumlah Data |
 |---|---:|
-| Data asli (`real_customer_chat`) | 91 |
-| Data sintetis (`synthetic_generated`) | 713 |
-| **Total** | **804** |
+| Data asli (`real_customer_chat`) | 76 |
+| Data sintetis (`synthetic_generated`) | 724 |
+| **Total** | **800** |
 
 Dataset memiliki lima kolom utama:
 
@@ -109,15 +109,15 @@ Berikut distribusi dataset berdasarkan kategori intent dan sumber datanya:
 
 | Label Intent | Data Asli | Data Sintetis | Total |
 |---|---:|---:|---:|
-| `booking` | 15 | 89 | 104 |
+| `booking` | 13 | 89 | 102 |
 | `darurat` | 0 | 89 | 89 |
-| `di_luar_konteks` | 13 | 89 | 102 |
-| `minta_admin` | 14 | 89 | 103 |
+| `di_luar_konteks` | 5 | 100 | 105 |
+| `minta_admin` | 15 | 89 | 104 |
 | `sapaan` | 12 | 89 | 101 |
-| `tanya_harga` | 15 | 89 | 104 |
+| `tanya_harga` | 14 | 89 | 103 |
 | `tanya_jam_lokasi` | 2 | 90 | 92 |
-| `tanya_layanan` | 20 | 89 | 109 |
-| **Total** | **91** | **713** | **804** |
+| `tanya_layanan` | 15 | 89 | 104 |
+| **Total** | **76** | **724** | **800** |
 
 ### Pemeriksaan Keseimbangan Dataset
 
@@ -127,7 +127,7 @@ Berdasarkan hasil pemeriksaan, distribusi jumlah data pada keseluruhan kelas int
 
 Namun, distribusi data asli customer Clover Vet belum merata. Beberapa kelas memiliki jumlah data asli yang terbatas, bahkan kelas `darurat` belum memiliki data asli.
 
-Untuk memperkaya variasi data dan membantu pemerataan jumlah data pada setiap kelas, ditambahkan data sintetis sebanyak 713 record yang dikembangkan berdasarkan pola percakapan asli customer Clover Vet.
+Untuk memperkaya variasi data dan membantu pemerataan jumlah data pada setiap kelas, ditambahkan data sintetis sebanyak 724 record yang dikembangkan berdasarkan pola percakapan asli customer Clover Vet.
 
 Penambahan data sintetis tersebut menghasilkan dataset akhir dengan jumlah data yang relatif seimbang pada seluruh kelas intent.
 
@@ -192,94 +192,130 @@ Setiap subset memiliki fungsi:
 
 ### 4.2 Model and Hyperparameter Tuning
 
-Pada tahap pengembangan model, digunakan dua algoritma klasifikasi teks sebagai pembanding, yaitu **Logistic Regression** dan **Linear Support Vector Classification (Linear SVC)**. Kedua model menggunakan TF-IDF Vectorizer untuk mengubah teks menjadi representasi numerik sebelum proses klasifikasi.
+Pada tahap pengembangan model, dilakukan beberapa eksperimen untuk memperoleh konfigurasi klasifikasi intent yang optimal. Eksperimen dilakukan secara bertahap, mulai dari perbandingan algoritma, pemilihan representasi fitur TF-IDF, pembobotan fitur, hingga hyperparameter tuning.
 
-#### Baseline Model
+#### 4.2.1 Perbandingan Algoritma Awal
 
-Pengujian awal dilakukan menggunakan konfigurasi baseline yang sama pada TF-IDF Vectorizer untuk kedua model.
+Pengujian awal dilakukan dengan membandingkan dua algoritma klasifikasi teks, yaitu **Logistic Regression** dan **Linear Support Vector Classification (Linear SVC)**. Kedua algoritma dievaluasi menggunakan metrik Accuracy, Macro Precision, Macro Recall, dan Macro F1.
 
-**Konfigurasi TF-IDF:**
-
-| Parameter | Value |
-|---|---|
-| `lowercase` | `False` |
-| `ngram_range` | `(1, 2)` |
-| `min_df` | `1` |
-| `max_df` | `0.95` |
-| `sublinear_tf` | `True` |
-
-**Konfigurasi Classifier:**
-
-| Parameter | Logistic Regression | Linear SVC |
-|---|---|---|
-| `max_iter` | `2000` | - |
-| `C` | - | `1.0` |
-| `class_weight` | `None` | `None` |
-| `random_state` | `42` | `42` |
-
-Hasil evaluasi baseline:
+**Hasil Perbandingan Awal:**
 
 | Model | Accuracy | Macro Precision | Macro Recall | Macro F1 |
 |---|---:|---:|---:|---:|
-| Logistic Regression | 0.839623 | 0.855193 | 0.837912 | 0.839171 |
-| Linear SVC | 0.830189 | 0.840775 | 0.828297 | 0.827745 |
+| Tuned Logistic Regression | 0.825000 | 0.831876 | 0.830580 | 0.829109 |
+| Tuned Linear SVC | 0.808333 | 0.814556 | 0.816071 | 0.811698 |
 
-Berdasarkan hasil baseline, Logistic Regression memperoleh nilai Accuracy dan Macro F1 yang lebih tinggi dibandingkan Linear SVC.
+Berdasarkan hasil tersebut, Logistic Regression memperoleh nilai evaluasi yang lebih tinggi dibandingkan Linear SVC pada perbandingan awal. Namun, proses eksperimen selanjutnya difokuskan pada Linear SVC untuk melanjutkan pengembangan model yang sebelumnya telah digunakan dan disimpan sebagai `best_model.joblib`.
 
-#### Hyperparameter Tuning menggunakan Grid Search
+#### 4.2.2 Eksperimen Representasi Fitur TF-IDF
 
-Setelah pengujian baseline, dilakukan hyperparameter tuning menggunakan `GridSearchCV` untuk mencari kombinasi parameter terbaik pada masing-masing model.
+Eksperimen selanjutnya dilakukan untuk membandingkan representasi fitur teks menggunakan Word TF-IDF, Character TF-IDF, serta kombinasi keduanya.
 
-Parameter yang diuji meliputi:
+Konfigurasi fitur yang diuji meliputi:
+
+| Konfigurasi Fitur | Representasi |
+|---|---|
+| Word Unigram-Bigram | `ngram_range=(1, 2)` |
+| Word Unigram-Trigram | `ngram_range=(1, 3)` |
+| Character | `analyzer="char_wb"`, `ngram_range=(3, 5)` |
+| Word + Character | Kombinasi Word TF-IDF dan Character TF-IDF menggunakan `FeatureUnion` |
+
+**Hasil Eksperimen Representasi Fitur:**
+
+| Konfigurasi | CV Macro F1 | CV Std | Validation Macro F1 | Validation Accuracy |
+|---|---:|---:|---:|---:|
+| Word Unigram-Bigram | 0.8113 | 0.0274 | 0.7810 | 0.7833 |
+| Word Unigram-Trigram | 0.7990 | 0.0225 | 0.7806 | 0.7833 |
+| Character 3–5 | 0.8657 | 0.0229 | 0.8392 | 0.8333 |
+| Word + Character | 0.8476 | 0.0250 | 0.8449 | 0.8417 |
+
+Hasil eksperimen menunjukkan bahwa kombinasi Word dan Character TF-IDF memberikan hasil validation yang lebih baik dibandingkan penggunaan Word TF-IDF atau Character TF-IDF secara terpisah pada konfigurasi tersebut. Oleh karena itu, kombinasi kedua representasi fitur digunakan pada eksperimen berikutnya.
+
+#### 4.2.3 Eksperimen Pembobotan Fitur
+
+Setelah menggunakan kombinasi Word dan Character TF-IDF, dilakukan eksperimen untuk mengetahui pengaruh bobot masing-masing representasi fitur terhadap performa model.
+
+Pembobotan fitur dilakukan menggunakan parameter `transformer_weights` pada `FeatureUnion`.
+
+**Hasil Eksperimen Pembobotan Fitur:**
+
+| Word Weight | Character Weight | Validation Macro F1 | Validation Accuracy |
+|---:|---:|---:|---:|
+| 1.0 | 1.5 | 0.862030 | 0.858333 |
+| 0.5 | 1.0 | 0.853495 | 0.850000 |
+| 1.0 | 1.0 | 0.844932 | 0.841667 |
+| 1.5 | 1.0 | 0.826267 | 0.825000 |
+| 1.0 | 0.5 | 0.806586 | 0.808333 |
+
+Hasil tersebut menunjukkan bahwa pemberian bobot yang lebih besar pada fitur Character dapat membantu meningkatkan performa model pada eksperimen ini. Selanjutnya, pembobotan fitur kembali diuji bersama parameter classifier melalui GridSearchCV.
+
+#### 4.2.4 Hyperparameter Tuning menggunakan GridSearchCV
+
+Tahap berikutnya adalah melakukan pencarian kombinasi parameter menggunakan `GridSearchCV` dengan menggabungkan pengujian bobot fitur dan parameter Linear SVC.
+
+Konfigurasi TF-IDF yang digunakan:
+
+| Komponen | Parameter | Value |
+|---|---|---|
+| Word TF-IDF | `analyzer` | `word` |
+| Word TF-IDF | `ngram_range` | `(1, 2)` |
+| Character TF-IDF | `analyzer` | `char_wb` |
+| Character TF-IDF | `ngram_range` | `(3, 5)` |
+| Keduanya | `lowercase` | `False` |
+| Keduanya | `sublinear_tf` | `True` |
+| Keduanya | `min_df` | `1` |
+| Keduanya | `max_df` | `0.95` |
+
+Parameter yang diuji:
 
 | Parameter | Kandidat Nilai |
 |---|---|
-| `ngram_range` | `(1, 1)`, `(1, 2)` |
-| `min_df` | `1`, `2` |
-| `max_df` | `0.90`, `0.95`, `1.0` |
-| `C` | `0.1`, `1.0`, `10.0` |
-| `class_weight` | `None`, `balanced` |
+| `features__transformer_weights["word"]` | `1.0` |
+| `features__transformer_weights["char"]` | `1.0`, `1.25`, `1.5`, `1.75`, `2.0` |
+| `classifier__C` | `0.05`, `0.1`, `0.2`, `0.5`, `1.0`, `2.0`, `5.0` |
+| `classifier__class_weight` | `None`, `balanced` |
 
 Proses pencarian parameter menggunakan konfigurasi berikut:
+
 - **Search Method:** `GridSearchCV`
-- **Cross-Validation:** `StratifiedKFold`
-- **Number of Splits:** `5`
-- **Shuffle:** `True`
-- **Random State:** `42`
+- **Cross-Validation:** 5-Fold Stratified Cross-Validation
 - **Scoring:** `f1_macro`
-- **Parameter Combinations:** 72 kombinasi untuk setiap model.
+- **Parameter Combinations:** 70 kombinasi
+- **Total Fits:** 350 proses pelatihan
 
-Pencarian parameter dilakukan hanya menggunakan training set (`X_train` dan `y_train`). Macro F1 digunakan sebagai metrik utama agar performa model terhadap setiap kelas intent dapat dipertimbangkan secara seimbang.
+Pencarian parameter dilakukan menggunakan training set. Macro F1 digunakan sebagai metrik utama agar performa model terhadap setiap kelas intent dapat dipertimbangkan secara seimbang.
 
-**Hasil Hyperparameter Tuning:**
+**Hasil GridSearchCV Terbaik:**
 
-| Parameter | Logistic Regression | Linear SVC |
-|---|---|---|
-| `C` | `10.0` | `10.0` |
-| `class_weight` | `None` | `None` |
-| `max_df` | `0.90` | `0.90` |
-| `min_df` | `1` | `1` |
-| `ngram_range` | `(1, 2)` | `(1, 2)` |
-| **Best Cross-Validation Macro F1** | **0.832225** | **0.840958** |
+| Parameter | Best Value |
+|---|---|
+| `classifier__C` | `0.1` |
+| `classifier__class_weight` | `balanced` |
+| Word Weight | `1.0` |
+| Character Weight | `2.0` |
+| **Best CV Macro F1** | **0.865151** |
 
-Hasil tuning menunjukkan bahwa kedua model memperoleh kombinasi parameter terbaik yang sama. Namun, Linear SVC menghasilkan nilai Cross-Validation Macro F1 sebesar 0.840958, lebih tinggi dibandingkan Logistic Regression sebesar 0.832225.
+Konfigurasi tersebut memperoleh nilai Cross-Validation Macro F1 tertinggi sebesar 0.865151. Namun, konfigurasi dengan nilai CV tertinggi belum tentu menghasilkan performa terbaik pada validation set. Oleh karena itu, beberapa kandidat terbaik dari GridSearchCV dievaluasi kembali menggunakan validation set.
 
 ### 4.3 Model Selection
 
-Setelah proses hyperparameter tuning, kedua model dievaluasi kembali menggunakan validation set untuk membandingkan performanya berdasarkan Accuracy, Macro Precision, Macro Recall, dan Macro F1.
+Setelah proses GridSearchCV, lima kandidat konfigurasi terbaik dibandingkan menggunakan validation set. Pemilihan model mempertimbangkan nilai Macro F1 dan Accuracy.
 
-**Hasil Evaluasi Model Setelah Tuning:**
+**Hasil Evaluasi Lima Kandidat Terbaik:**
 
-| Model | Accuracy | Macro Precision | Macro Recall | Macro F1 |
-|---|---:|---:|---:|---:|
-| Tuned Linear SVC | 0.850000 | 0.857969 | 0.852307 | **0.850966** |
-| Tuned Logistic Regression | 0.850000 | **0.860859** | 0.851786 | 0.850902 |
+| Rank GridSearch | C | `class_weight` | Word Weight | Character Weight | Validation Macro F1 | Validation Accuracy |
+|---:|---:|---|---:|---:|---:|---:|
+| 1 | 0.1 | `balanced` | 1.0 | 2.0 | 0.853495 | 0.850000 |
+| 2 | 0.2 | `None` | 1.0 | 1.25 | 0.836715 | 0.833333 |
+| 3 | 0.1 | `None` | 1.0 | 2.0 | 0.853495 | 0.850000 |
+| 4 | 0.2 | `None` | 1.0 | 1.75 | **0.860971** | **0.858333** |
+| 5 | 0.2 | `None` | 1.0 | 1.5 | 0.853226 | 0.850000 |
 
-Berdasarkan hasil evaluasi, kedua model memperoleh Accuracy yang sama, yaitu 0.85. Logistic Regression menghasilkan Macro Precision sedikit lebih tinggi, sedangkan Linear SVC memperoleh Macro Recall dan Macro F1 sedikit lebih tinggi.
+Berdasarkan hasil evaluasi validation set, konfigurasi Rank 4 dipilih sebagai konfigurasi akhir karena menghasilkan nilai Validation Macro F1 tertinggi sebesar 0.860971 dan Accuracy sebesar 0.858333 di antara lima kandidat yang dibandingkan.
 
-Dengan mempertimbangkan Macro F1 sebagai metrik utama dalam pemilihan model, **Linear SVC dipilih sebagai model terbaik** karena memperoleh nilai Macro F1 tertinggi, yaitu 0.850966.
+Dengan demikian, konfigurasi model terpilih adalah Linear SVC dengan `C=0.2`, `class_weight=None`, Word Weight sebesar 1.0, dan Character Weight sebesar 1.75.
 
-Model terpilih selanjutnya digunakan untuk tahap evaluasi akhir dan integrasi dengan chatbot Clover Vet.
+Model kemudian dilatih kembali menggunakan gabungan training set dan validation set. Model hasil pelatihan akhir disimpan menggunakan format Joblib dengan nama file `best_model.joblib` untuk digunakan pada tahap evaluasi akhir dan integrasi chatbot Clover Vet.
 
 ---
 
@@ -287,59 +323,64 @@ Model terpilih selanjutnya digunakan untuk tahap evaluasi akhir dan integrasi de
 
 ### 5.1 Final Model Configuration
 
-Berdasarkan hasil pemilihan model pada tahap sebelumnya, **Linear SVC** dipilih sebagai model akhir karena memperoleh nilai Macro F1 tertinggi pada validation set.
-
-Model akhir menggunakan kombinasi TF-IDF Vectorizer dan Linear SVC dengan konfigurasi berikut:
+Berdasarkan hasil pemilihan model pada tahap sebelumnya, konfigurasi Linear SVC berikut digunakan sebagai model akhir:
 
 | Komponen | Parameter | Value |
 |---|---|---|
+| Word TF-IDF | `analyzer` | `word` |
+| Word TF-IDF | `ngram_range` | `(1, 2)` |
+| Character TF-IDF | `analyzer` | `char_wb` |
+| Character TF-IDF | `ngram_range` | `(3, 5)` |
 | TF-IDF | `lowercase` | `False` |
-| TF-IDF | `ngram_range` | `(1, 2)` |
 | TF-IDF | `min_df` | `1` |
-| TF-IDF | `max_df` | `0.90` |
+| TF-IDF | `max_df` | `0.95` |
 | TF-IDF | `sublinear_tf` | `True` |
-| Linear SVC | `C` | `10.0` |
+| FeatureUnion | Word Weight | `1.0` |
+| FeatureUnion | Character Weight | `1.75` |
+| Linear SVC | `C` | `0.2` |
 | Linear SVC | `class_weight` | `None` |
 | Linear SVC | `random_state` | `42` |
+| Linear SVC | `max_iter` | `10000` |
 
-Model yang telah dipilih dan disimpan menggunakan format Joblib dengan nama file:
+Model akhir disimpan menggunakan format Joblib dengan nama file:
 
 `best_model.joblib`
 
 ### 5.2 Evaluation Metrics
 
-Evaluasi akhir dilakukan menggunakan test set yang terdiri dari 121 data. Pengujian ini bertujuan untuk mengukur kemampuan model dalam mengklasifikasikan intent pada data yang tidak digunakan selama proses training dan pemilihan konfigurasi model.
+Evaluasi akhir dilakukan menggunakan test set yang terdiri dari 120 data. Data test tidak digunakan dalam proses pelatihan maupun pemilihan konfigurasi model sehingga dapat digunakan untuk mengukur kemampuan generalisasi model terhadap data yang belum pernah dilihat sebelumnya.
 
 **Hasil Evaluasi Keseluruhan:**
 
 | Metric | Score |
 |---|---:|
-| Accuracy | **0.82** |
-| Macro Precision | **0.83** |
-| Macro Recall | **0.83** |
-| Macro F1 | **0.82** |
+| Accuracy | **0.8833** |
+| Macro Precision | **0.8914** |
+| Macro Recall | **0.8831** |
+| Macro F1 | **0.8820** |
 
 **Classification Report per Intent:**
 
 | Intent | Precision | Recall | F1-Score | Support |
 |---|---:|---:|---:|---:|
-| `sapaan` | 0.93 | 0.87 | 0.90 | 15 |
-| `booking` | 0.81 | 0.81 | 0.81 | 16 |
-| `tanya_layanan` | 0.67 | 0.71 | 0.69 | 17 |
-| `tanya_jam_lokasi` | 0.81 | 1.00 | 0.90 | 13 |
-| `tanya_harga` | 0.74 | 0.88 | 0.80 | 16 |
-| `darurat` | 1.00 | 1.00 | 1.00 | 13 |
-| `minta_admin` | 0.86 | 0.75 | 0.80 | 16 |
-| `di_luar_konteks` | 0.82 | 0.60 | 0.69 | 15 |
-| **Macro Average** | **0.83** | **0.83** | **0.82** | **121** |
-| **Weighted Average** | **0.82** | **0.82** | **0.82** | **121** |
+| `booking` | 0.89 | 1.00 | 0.94 | 16 |
+| `darurat` | 0.93 | 1.00 | 0.97 | 14 |
+| `di_luar_konteks` | 0.92 | 0.80 | 0.86 | 15 |
+| `minta_admin` | 0.92 | 0.80 | 0.86 | 15 |
+| `sapaan` | 0.87 | 0.87 | 0.87 | 15 |
+| `tanya_harga` | 1.00 | 0.81 | 0.90 | 16 |
+| `tanya_jam_lokasi` | 0.85 | 0.79 | 0.81 | 14 |
+| `tanya_layanan` | 0.75 | 1.00 | 0.86 | 15 |
+| **Macro Average** | **0.89** | **0.88** | **0.88** | **120** |
+| **Weighted Average** | **-** | **-** | **-** | **120** |
 
-Berdasarkan hasil evaluasi, model memperoleh Accuracy sebesar 0.82 dan Macro F1 sebesar 0.82. Hasil ini menunjukkan bahwa model mampu mengenali delapan kategori intent dengan performa yang cukup baik, meskipun masih terdapat perbedaan performa antar kelas.
+Berdasarkan hasil evaluasi, model memperoleh Accuracy sebesar 0.8833 dan Macro F1 sebesar 0.8820. Artinya, model berhasil mengklasifikasikan 106 dari 120 data test dengan benar.
 
 Beberapa temuan dari evaluasi:
-- Intent `darurat` memperoleh hasil terbaik dengan Precision, Recall, dan F1-Score sebesar 1.00.
-- Intent `sapaan` dan `tanya_jam_lokasi` memperoleh F1-Score sebesar 0.90.
-- Intent `tanya_layanan` dan `di_luar_konteks` memperoleh F1-Score terendah, yaitu 0.69. Kedua kelas ini menjadi area yang perlu diperhatikan untuk pengembangan model selanjutnya.
+- Intent `booking` dan `darurat` memperoleh Recall sebesar 1.00, yang berarti seluruh data aktual pada kedua kelas berhasil dikenali.
+- Intent `tanya_layanan` juga memperoleh Recall sebesar 1.00, meskipun Precision-nya sebesar 0.75 karena terdapat prediksi dari kelas lain yang masuk ke kelas tersebut.
+- Intent `tanya_harga` memperoleh Precision sebesar 1.00, tetapi Recall sebesar 0.81.
+- Intent `tanya_jam_lokasi` memperoleh F1-Score terendah, yaitu 0.81, sehingga masih menjadi salah satu kelas yang perlu diperhatikan.
 
 ### 5.3 Confusion Matrix
 
@@ -347,48 +388,50 @@ Confusion Matrix digunakan untuk melihat perbandingan antara label intent aktual
 
 **Confusion Matrix – Final Test:**
 
-| Actual \ Predicted | sapaan | booking | tanya_layanan | tanya_jam_lokasi | tanya_harga | darurat | minta_admin | di_luar_konteks |
+| Actual \ Predicted | booking | darurat | di_luar_konteks | minta_admin | sapaan | tanya_harga | tanya_jam_lokasi | tanya_layanan |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| sapaan | 13 | 0 | 1 | 0 | 0 | 0 | 1 | 0 |
-| booking | 0 | 13 | 1 | 1 | 1 | 0 | 0 | 0 |
-| tanya_layanan | 0 | 0 | 12 | 2 | 2 | 0 | 0 | 1 |
-| tanya_jam_lokasi | 0 | 0 | 0 | 13 | 0 | 0 | 0 | 0 |
-| tanya_harga | 0 | 2 | 0 | 0 | 14 | 0 | 0 | 0 |
-| darurat | 0 | 0 | 0 | 0 | 0 | 13 | 0 | 0 |
-| minta_admin | 1 | 1 | 1 | 0 | 0 | 0 | 12 | 1 |
-| di_luar_konteks | 0 | 0 | 3 | 0 | 2 | 0 | 1 | 9 |
+| booking | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| darurat | 0 | 14 | 0 | 0 | 0 | 0 | 0 | 0 |
+| di_luar_konteks | 0 | 1 | 12 | 0 | 1 | 0 | 1 | 0 |
+| minta_admin | 2 | 0 | 0 | 12 | 0 | 0 | 1 | 0 |
+| sapaan | 0 | 0 | 1 | 0 | 13 | 0 | 0 | 1 |
+| tanya_harga | 0 | 0 | 0 | 1 | 0 | 13 | 0 | 2 |
+| tanya_jam_lokasi | 0 | 0 | 0 | 0 | 1 | 0 | 11 | 2 |
+| tanya_layanan | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 15 |
 
-Dari total 121 data test, sebanyak 99 data berhasil diklasifikasikan dengan benar, sedangkan 22 data lainnya mengalami kesalahan klasifikasi.
+Dari total 120 data test, sebanyak 106 data berhasil diklasifikasikan dengan benar, sedangkan 14 data lainnya mengalami kesalahan klasifikasi.
 
 ### 5.4 Error Analysis
 
 Berdasarkan hasil Confusion Matrix, terdapat beberapa pola kesalahan klasifikasi yang dapat menjadi perhatian:
 
 1. **Intent `di_luar_konteks`**
-   - Dari 15 data, hanya 9 yang berhasil diklasifikasikan dengan benar.
-   - Sebanyak 3 data diprediksi sebagai `tanya_layanan`, 2 sebagai `tanya_harga`, dan 1 sebagai `minta_admin`.
-   - Hal ini menunjukkan bahwa beberapa pesan di luar konteks memiliki kemiripan karakteristik dengan pertanyaan mengenai layanan atau harga klinik.
+   - Dari 15 data, sebanyak 12 berhasil diklasifikasikan dengan benar.
+   - Sebanyak 1 data diprediksi sebagai `darurat`, 1 sebagai `sapaan`, dan 1 sebagai `tanya_jam_lokasi`.
+   - Kesalahan ini menunjukkan bahwa beberapa pesan di luar konteks masih memiliki kemiripan dengan karakteristik intent lainnya.
 
-2. **Intent `tanya_layanan`**
-   - Dari 17 data, sebanyak 12 berhasil diklasifikasikan dengan benar.
-   - Kesalahan prediksi terjadi pada `tanya_jam_lokasi` sebanyak 2 data, `tanya_harga` sebanyak 2 data, dan `di_luar_konteks` sebanyak 1 data.
-   - Hal ini menunjukkan adanya kemiripan antara pertanyaan umum mengenai layanan dengan pertanyaan yang lebih spesifik mengenai jam operasional maupun harga.
+2. **Intent `minta_admin`**
+   - Dari 15 data, sebanyak 12 berhasil diklasifikasikan dengan benar.
+   - Sebanyak 2 data diprediksi sebagai `booking` dan 1 sebagai `tanya_jam_lokasi`.
+   - Hal ini menunjukkan bahwa beberapa pesan yang membutuhkan bantuan admin masih dapat memiliki kemiripan dengan permintaan booking atau pertanyaan informasi klinik.
 
-3. **Intent `minta_admin`**
-   - Dari 16 data, sebanyak 12 berhasil diklasifikasikan dengan benar.
-   - Masing-masing 1 data salah diprediksi sebagai `sapaan`, `booking`, `tanya_layanan`, dan `di_luar_konteks`.
+3. **Intent `tanya_harga`**
+   - Dari 16 data, sebanyak 13 berhasil diklasifikasikan dengan benar.
+   - Sebanyak 1 data diprediksi sebagai `minta_admin` dan 2 sebagai `tanya_layanan`.
+   - Hal ini menunjukkan adanya kemiripan antara pertanyaan mengenai harga dan pertanyaan umum mengenai layanan klinik.
 
-4. **Intent `tanya_harga` dan `booking`**
-   - Terdapat 2 data aktual `tanya_harga` yang diprediksi sebagai `booking`.
-   - Hal ini menunjukkan adanya kemungkinan kemiripan antara pesan yang menanyakan harga layanan dan pesan yang memiliki maksud melakukan booking.
+4. **Intent `tanya_jam_lokasi`**
+   - Dari 14 data, sebanyak 11 berhasil diklasifikasikan dengan benar.
+   - Sebanyak 1 data diprediksi sebagai `sapaan` dan 2 sebagai `tanya_layanan`.
+   - Kesalahan tersebut menunjukkan bahwa pertanyaan mengenai jam operasional atau lokasi masih dapat memiliki kemiripan dengan pertanyaan informasi layanan.
 
-Di sisi lain, intent `darurat` dan `tanya_jam_lokasi` berhasil diklasifikasikan dengan benar pada seluruh data test.
+Di sisi lain, intent `booking`, `darurat`, dan `tanya_layanan` berhasil diklasifikasikan dengan benar pada seluruh data aktual di test set.
 
 **Kesimpulan Evaluasi**
 
-Model Tuned Linear SVC memperoleh Accuracy sebesar 0.82 dan Macro F1 sebesar 0.82 pada test set. Model menunjukkan performa yang baik pada beberapa kelas, terutama `darurat` dan `tanya_jam_lokasi`. Namun, klasifikasi `di_luar_konteks` dan `tanya_layanan` masih perlu ditingkatkan karena memiliki nilai F1-Score terendah, yaitu 0.69.
+Model akhir menggunakan kombinasi Word dan Character TF-IDF dengan algoritma Linear SVC. Berdasarkan evaluasi pada 120 data test, model memperoleh Accuracy sebesar 0.8833 dan Macro F1 sebesar 0.8820.
 
-Hasil evaluasi ini dapat menjadi dasar untuk pengembangan dataset dan peningkatan model pada tahap berikutnya.
+Hasil tersebut menunjukkan bahwa model mampu mengklasifikasikan delapan kategori intent dengan performa yang baik. Meskipun demikian, beberapa kesalahan klasifikasi masih ditemukan, terutama pada intent `tanya_jam_lokasi`, `di_luar_konteks`, dan `minta_admin`. Hasil evaluasi ini dapat menjadi dasar untuk pengembangan dataset dan peningkatan model pada tahap berikutnya.
 
 ---
 
