@@ -13,13 +13,15 @@ from clovervet_ai.intents import KeywordIntentClassifier
 from clovervet_ai.knowledge import KnowledgeBase
 from clovervet_ai.ports import HttpBookingPort
 
-from .conftest import FakeLLM
+from .conftest import ALAMAT, DETAIL_HEWAN, FakeLLM
 from .fake_backend import KEY, FakeBackend
 
 CHATBOT_KEY = "kunci-chatbot-uji"
 HEADERS = {"X-Chatbot-Key": CHATBOT_KEY}
 PHONE = "6281234567890"
-BOOKING = ("mau booking grooming kucing", "Rina", "Mochi", "besok", "jam 10", "tidak", "ya")
+# nomor WhatsApp tidak ditanya (sudah dari saluran); form booking Hanna: alamat, lalu detail hewan
+BOOKING = ("mau booking grooming kucing", "Rina", ALAMAT, "Mochi", *DETAIL_HEWAN, "besok", "jam 10", "tidak",
+           "ya")
 
 
 @pytest.fixture

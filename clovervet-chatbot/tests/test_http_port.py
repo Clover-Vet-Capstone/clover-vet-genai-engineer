@@ -12,7 +12,7 @@ from clovervet_ai.knowledge import KnowledgeBase
 from clovervet_ai.ports import (BookingRejected, BookingUnavailable, DuplicateBooking, HttpBookingPort,
                                 SlotTaken)
 
-from .conftest import NOW, Conversation, FakeLLM
+from .conftest import ALAMAT, DETAIL_HEWAN, NOW, Conversation, FakeLLM
 from .fake_backend import KEY, FakeBackend
 
 DAY = "2026-11-15"
@@ -32,7 +32,8 @@ def http_port(backend):
 
 def _payload(**kw):
     p = {"idempotency_key": "k1", "channel": "whatsapp", "owner_name": "Rina", "owner_phone": "6281234567890",
-         "pet_name": "Mochi", "pet_type": "Kucing", "keperluan": "vaksinasi_pengobatan",
+         "owner_address": ALAMAT, "pet_name": "Mochi", "pet_type": "Kucing", "pet_breed": "Persia",
+         "pet_gender": "Betina", "pet_age": "2 tahun", "pet_color": "putih", "keperluan": "vaksinasi_pengobatan",
          "layanan_detail": "vaksinasi", "date": DAY, "time": "14:00", "notes": None}
     p.update(kw)
     return p
@@ -43,8 +44,9 @@ def test_payload_sesuai_nama_field_backend(http_port, backend):
     assert code == "CVB-0001"
     body = backend.requests[-1][2]
     assert body == {"idempotency_key": "k1", "channel": "whatsapp", "owner_name": "Rina",
-                    "owner_phone": "6281234567890", "pet_name": "Mochi", "pet_species": "kucing",
-                    "service": "vaksinasi", "date": DAY, "time": "14:00"}
+                    "owner_phone": "6281234567890", "owner_address": ALAMAT, "pet_name": "Mochi",
+                    "pet_species": "kucing", "pet_breed": "Persia", "pet_gender": "Betina", "pet_age": "2 tahun",
+                    "pet_color": "putih", "service": "vaksinasi", "date": DAY, "time": "14:00"}
 
 
 def test_pengobatan_tanpa_kata_vaksin_dipetakan_ke_pemeriksaan(http_port, backend):
@@ -116,8 +118,8 @@ def http_bot(http_port):
 def test_percakapan_whatsapp_sampai_tersimpan_di_backend(http_bot, backend):
     c = Conversation(http_bot, channel="whatsapp", sender_phone="6281234567890")
     c.say("halo kak mau booking vaksin kucing")
-    c.say("Rina"); c.say("Mochi"); c.say("besok"); c.say("jam 10")
-    c.say("tidak")
+    for t in ("Rina", ALAMAT, "Mochi", *DETAIL_HEWAN, "besok", "jam 10", "tidak"):
+        c.say(t)
     r = c.say("ya")
     assert "CVB-0001" in r.reply
     body = backend.bookings[0]
@@ -127,8 +129,9 @@ def test_percakapan_whatsapp_sampai_tersimpan_di_backend(http_bot, backend):
 
 def test_slot_keburu_diambil_ditawari_jam_lain(http_bot, backend):
     c = Conversation(http_bot)
-    c.say("mau booking grooming anjing"); c.say("Rina"); c.say("081234567890"); c.say("Bobi")
-    c.say("besok"); c.say("jam 10"); c.say("tidak")
+    for t in ("mau booking grooming anjing", "Rina", "081234567890", ALAMAT, "Bobi", *DETAIL_HEWAN,
+              "besok", "jam 10", "tidak"):
+        c.say(t)
     backend.taken[("grooming", DAY, "10:00")] = "CVB-9999"     # diambil orang lain sebelum "ya"
     r = c.say("ya")
     assert c.state["state"] == "waiting_booking_time" and "udah penuh" in r.reply
@@ -148,7 +151,8 @@ def test_layanan_nonaktif_di_backend_langsung_ke_admin(http_bot):
 
 def test_layanan_nonaktif_tidak_ditawarkan(http_bot):
     c = Conversation(http_bot)
-    c.say("mau booking"); c.say("Rina"); c.say("081234567890"); c.say("Mochi"); c.say("kucing")
+    for t in ("mau booking", "Rina", "081234567890", ALAMAT, "Mochi", "kucing", *DETAIL_HEWAN):
+        c.say(t)
     r = c.say("hmm apa ya")                            # jawaban keperluan tidak dikenali -> daftar pilihan
     assert "Grooming" in r.reply and "Dental Scaling" not in r.reply and "Cek Laboratorium" not in r.reply
 
@@ -162,8 +166,9 @@ def test_backend_lama_tanpa_config_tetap_jalan():
     assert {it["layanan"]: it for it in kb.catalog}["Steril kucing betina"]["harga"] == "Rp315.000"
     bot = ChatbotAI(KeywordIntentClassifier(), FakeLLM(), kb, port, AISettings(intent_threshold=0.3), clock=lambda: NOW)
     c = Conversation(bot)
-    c.say("mau booking scaling karang gigi kucing"); c.say("Rina"); c.say("081234567890"); c.say("Mochi")
-    c.say("besok")
+    for t in ("mau booking scaling karang gigi kucing", "Rina", "081234567890", ALAMAT, "Mochi", *DETAIL_HEWAN,
+              "besok"):
+        c.say(t)
     r = c.say("jam 10")                                # ditolak backend (422) -> tetap ke admin
     assert c.state["handover"] and "Dental Scaling" in r.reply
     b.close()
@@ -183,8 +188,9 @@ def test_kode_layanan_sama_dengan_tabel_layanan_backend(http_port):
 def test_duplikat_dialihkan_ke_admin(http_bot, backend):
     for i in range(2):
         c = Conversation(http_bot)
-        c.say("mau booking grooming kucing"); c.say("Rina"); c.say("081234567890"); c.say("Mochi")
-        c.say("besok"); c.say(f"jam {10 + i}"); c.say("tidak")
+        for t in ("mau booking grooming kucing", "Rina", "081234567890", ALAMAT, "Mochi", *DETAIL_HEWAN,
+                  "besok", f"jam {10 + i}", "tidak"):
+            c.say(t)
         r = http_bot.handle("ya", c.state, message_id=f"konfirmasi-{i}")   # ID pesan berbeda
     assert any(e.get("reason") == "duplikat_booking" for e in r.events)
     assert len(backend.bookings) == 1

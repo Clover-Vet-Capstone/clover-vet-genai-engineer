@@ -3,19 +3,25 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from clovervet_ai.intents import Intent, IntentResult, KeywordIntentClassifier, is_emergency
 from clovervet_ai.schemas import BookingExtraction, ConsultAnswer, FaqAnswer
 
-from .conftest import Conversation
+from .conftest import ALAMAT, DETAIL_HEWAN, Conversation
+
+
+def _say_all(c: Conversation, *texts: str):
+    r = None
+    for t in texts:
+        r = c.say(t)
+    return r
 
 
 def _book_until_confirmation(c: Conversation, time_answer="jam 10"):
-    c.say("halo kak, mau booking vaksin untuk kucing saya")
-    c.say("Rina")
-    c.say("081234567890")
-    c.say("Mochi")
-    c.say("besok")
-    return c.say(time_answer)
+    # jenis hewan (kucing) sudah disebut di pesan pertama, jadi tidak ditanya
+    return _say_all(c, "halo kak, mau booking vaksin untuk kucing saya", "Rina", "081234567890", ALAMAT, "Mochi",
+                    *DETAIL_HEWAN, "besok", time_answer)
 
 
 def test_u01_booking_berhasil(convo, port):
@@ -24,11 +30,16 @@ def test_u01_booking_berhasil(convo, port):
     r = convo.say("tidak ada")
     assert convo.state["state"] == "waiting_confirmation"
     assert "Mochi (Kucing)" in r.reply and "Vaksinasi & Pengobatan" in r.reply
+    assert f"Alamat: {ALAMAT}" in r.reply
+    assert "Detail: Ras Persia, Betina, umur 2 tahun, warna bulu putih" in r.reply
     assert "Tanggal: Minggu, 15 November 2026\nJam: 10.00" in r.reply
     assert "0812-xxxx-7890" in r.reply                      # nomor disamarkan di ringkasan
     r = convo.say("ya")
     assert r.events[0]["type"] == "booking_created"
     assert r.events[0]["payload"]["owner_phone"] == "6281234567890"
+    p = r.events[0]["payload"]
+    assert (p["owner_address"], p["pet_breed"], p["pet_gender"], p["pet_age"], p["pet_color"]) == (
+        ALAMAT, "Persia", "Betina", "2 tahun", "putih")
     assert port.bookings[0]["date"] == "2026-11-15" and port.bookings[0]["time"] == "10:00"
     assert convo.state["state"] == "booking_completed"
 
@@ -40,9 +51,13 @@ def test_u02_data_tidak_lengkap_ditanya_bertahap(convo, port):
     assert convo.state["state"] == "waiting_owner_phone" and "Budi Santoso" not in r.reply
     r = convo.say("nomornya belum ada")
     assert convo.state["state"] == "waiting_owner_phone" and "0812xxxxxxxx" in r.reply
-    convo.say("0857-1111-2222")
+    r = convo.say("0857-1111-2222")
+    assert convo.state["state"] == "waiting_owner_address" and "alamat" in r.reply
+    convo.say(ALAMAT)
     convo.say("Bobi")
     r = convo.say("anjing")
+    assert convo.state["state"] == "waiting_pet_breed" and "Ras Bobi" in r.reply
+    r = _say_all(convo, *DETAIL_HEWAN)
     assert convo.state["state"] == "waiting_service"
     assert "Grooming" in r.quick_replies
     convo.say("grooming")
@@ -91,7 +106,7 @@ def test_u06_gemini_mati_mode_terpandu(convo, llm, port):
     r = convo.say("Kak, saya mau booking vaksin untuk kucing besok pagi ya")
     assert r.guided_mode is True
     assert convo.state["state"] == "waiting_owner_name"
-    convo.say("Rina"); convo.say("081234567890"); convo.say("Mochi")
+    _say_all(convo, "Rina", "081234567890", ALAMAT, "Mochi", *DETAIL_HEWAN)
     r = convo.say("jam 10")
     convo.say("-")
     r = convo.say("ya")
@@ -103,11 +118,22 @@ def test_u07_data_pribadi_tidak_terkirim_ke_gemini(convo, llm):
     convo.say("mau booking steril")
     convo.say("nama saya Rina Wati")
     convo.say("081234567890")
+    convo.say(ALAMAT)
     convo.say("Mochi")
     convo.say("kucing")
+    _say_all(convo, *DETAIL_HEWAN)
     convo.say("sabtu depan ya, sekalian Rina Wati mau tanya parkir, hubungi 0812 3456 7890")
     for payload in llm.inputs:
         assert "Rina" not in payload and "0812" not in payload and "081234567890" not in payload
+        assert "Merpati" not in payload
+
+
+def test_alamat_disamarkan_sebelum_ke_gemini():
+    # alamat pemilik (form booking Hanna) ikut disamarkan dan dicek penjaga PII sebelum teks dikirim ke Gemini
+    from clovervet_ai.masking import PIIMasker, assert_no_pii
+    masked = PIIMasker().mask(f"kak bisa antar jemput ke {ALAMAT}?")
+    assert "Merpati" not in masked and "[ADDRESS_" in masked
+    assert_no_pii(masked, [])
 
 
 def test_u08_konfirmasi_ganda_hanya_satu_booking(bot, port):
@@ -171,6 +197,7 @@ def test_interupsi_tanya_harga_lalu_lanjut_booking(convo):
     convo.say("mau booking vaksin kucing")
     convo.say("Rina")
     convo.say("081234567890")
+    convo.say(ALAMAT)
     assert convo.state["state"] == "waiting_pet_name"
     r = convo.say("sebelumnya mau tanya, harga vaksin berapa ya?")
     assert "biaya" in r.reply.lower()
@@ -178,6 +205,8 @@ def test_interupsi_tanya_harga_lalu_lanjut_booking(convo):
     assert convo.state["state"] == "waiting_pet_name"
     assert convo.state["slots"]["owner_name"] == "Rina"   # data booking tidak hilang
     convo.say("Mochi")
+    assert convo.state["state"] == "waiting_pet_breed"
+    _say_all(convo, *DETAIL_HEWAN)
     assert convo.state["state"] == "waiting_booking_date"
 
 
@@ -223,7 +252,7 @@ def test_batal_di_tengah_booking(convo):
 
 def test_validasi_tanggal_dan_jam(convo):
     convo.say("mau booking grooming")
-    convo.say("Rina"); convo.say("081234567890"); convo.say("Bobi"); convo.say("anjing")
+    _say_all(convo, "Rina", "081234567890", ALAMAT, "Bobi", "anjing", *DETAIL_HEWAN)
     r = convo.say("tanggal 1")
     assert "lebih dekat" in r.reply or "sudah lewat" in r.reply
     convo.say("besok")
@@ -235,7 +264,7 @@ def test_validasi_tanggal_dan_jam(convo):
 
 def test_hari_ini_terlalu_dekat(convo):
     convo.say("mau booking grooming")
-    convo.say("Rina"); convo.say("081234567890"); convo.say("Bobi"); convo.say("anjing")
+    _say_all(convo, "Rina", "081234567890", ALAMAT, "Bobi", "anjing", *DETAIL_HEWAN)
     convo.say("hari ini")
     r = convo.say("jam 11")
     assert "paling cepat jam 12 siang" in r.reply
@@ -243,7 +272,7 @@ def test_hari_ini_terlalu_dekat(convo):
 
 def test_info_drh_indra_libur_rabu(convo):
     convo.say("mau booking vaksin kucing")
-    convo.say("Rina"); convo.say("081234567890"); convo.say("Mochi")
+    _say_all(convo, "Rina", "081234567890", ALAMAT, "Mochi", *DETAIL_HEWAN)
     r = convo.say("rabu depan sama drh indra ya")
     assert "drh. Indra libur" in r.reply
 
@@ -262,7 +291,8 @@ def test_whatsapp_nomor_pengirim_dipakai(bot):
     c = Conversation(bot, channel="whatsapp", sender_phone="6281299998888")
     c.say("mau booking vaksin kucing")
     r = c.say("Rina")
-    assert c.state["state"] == "waiting_pet_name"     # nomor tidak ditanya lagi
+    assert c.state["state"] == "waiting_owner_address"  # nomor tidak ditanya lagi, langsung alamat
+    assert "nomor WhatsApp" not in r.reply
 
 
 def test_tidak_dipahami_dua_kali_handover(convo):
@@ -288,8 +318,7 @@ def test_jadwal_penuh_di_pesan_pertama_tetap_tanya_nama_dulu(convo, port):
     port.mark_full("vaksinasi_pengobatan", date(2026, 11, 15), "10:00")
     r = convo.say("kak mau booking vaksin buat kucing saya besok jam 10")
     assert convo.state["state"] == "waiting_owner_name"
-    convo.say("Rina"); convo.say("081234567890")
-    r = convo.say("Mochi")
+    r = _say_all(convo, "Rina", "081234567890", ALAMAT, "Mochi", *DETAIL_HEWAN)
     assert convo.state["state"] == "waiting_booking_time" and "udah penuh" in r.reply
     convo.say("10.30")
     assert convo.state["state"] == "waiting_notes"
@@ -326,8 +355,7 @@ def test_harga_tidak_ada_di_katalog_ke_admin(convo, llm):
 def test_booking_dental_scaling(convo, port):
     convo.say("mau booking scaling karang gigi buat kucing saya")
     assert convo.state["slots"]["keperluan"] == "dental_scaling"
-    convo.say("Rina"); convo.say("081234567890"); convo.say("Mochi"); convo.say("besok"); convo.say("jam 10")
-    convo.say("tidak"); convo.say("ya")
+    _say_all(convo, "Rina", "081234567890", ALAMAT, "Mochi", *DETAIL_HEWAN, "besok", "jam 10", "tidak", "ya")
     assert port.bookings[0]["keperluan_label"] == "Dental Scaling"
 
 
@@ -430,8 +458,7 @@ def test_clovie_tidak_menyebut_nama_pelanggan(convo):
 
 def test_clovie_recap_dikonfirmasi_dengan_makasih(convo):
     convo.say("mau booking vaksin kucing")
-    convo.say("Rina"); convo.say("081234567890"); convo.say("Mochi")
-    convo.say("besok"); convo.say("jam 10"); convo.say("tidak")
+    _say_all(convo, "Rina", "081234567890", ALAMAT, "Mochi", *DETAIL_HEWAN, "besok", "jam 10", "tidak")
     r = convo.say("udah bener kak makasih")
     assert r.events and r.events[0]["type"] == "booking_created"
     assert "besok jam 10 pagi" in r.reply and "Mochi" in r.reply
@@ -482,8 +509,7 @@ def test_lepas_jahitan_tetap_booking_biasa(convo):
 
 def test_pengingat_puasa_setelah_booking_steril(convo):
     convo.say("mau booking steril kucing")
-    convo.say("Rina"); convo.say("081234567890"); convo.say("Oyen")
-    convo.say("besok"); convo.say("jam 10"); convo.say("tidak")
+    _say_all(convo, "Rina", "081234567890", ALAMAT, "Oyen", *DETAIL_HEWAN, "besok", "jam 10", "tidak")
     r = convo.say("ya")
     assert r.events[0]["type"] == "booking_created"
     assert "Oyen puasa makan 8–12 jam" in r.reply
@@ -491,8 +517,7 @@ def test_pengingat_puasa_setelah_booking_steril(convo):
 
 def test_booking_grooming_tanpa_pengingat_puasa(convo):
     convo.say("mau booking grooming kucing")
-    convo.say("Rina"); convo.say("081234567890"); convo.say("Oyen")
-    convo.say("besok"); convo.say("jam 10"); convo.say("tidak")
+    _say_all(convo, "Rina", "081234567890", ALAMAT, "Oyen", *DETAIL_HEWAN, "besok", "jam 10", "tidak")
     r = convo.say("ya")
     assert r.events[0]["type"] == "booking_created" and "puasa" not in r.reply
 
@@ -691,8 +716,8 @@ def test_konsultasi_segera_menyebut_nama_klinik_dan_maps(convo, llm):
 
 
 def test_booking_berhasil_menyebut_nama_klinik_dan_maps(convo):
-    for t in ("mau booking grooming kucing", "Rina", "081234567890", "Mochi", "besok", "jam 10", "tidak"):
-        convo.say(t)
+    _say_all(convo, "mau booking grooming kucing", "Rina", "081234567890", ALAMAT, "Mochi", *DETAIL_HEWAN,
+             "besok", "jam 10", "tidak")
     r = convo.say("ya")
     assert "di Clover Vet Pamulang bareng Mochi" in r.reply and r.bubbles[-1].endswith(MAPS)
 
@@ -700,3 +725,61 @@ def test_booking_berhasil_menyebut_nama_klinik_dan_maps(convo):
 def test_lokasi_menyebut_nama_klinik_dan_maps(convo):
     r = convo.say("lokasi kliniknya di mana kak?")
     assert "Alamat Clover Vet Pamulang" in r.reply and MAPS in r.reply
+
+
+# ---------------------------------------------------------------- perbaikan form booking baru (catatan 4.4, 14 Des)
+
+def test_ubah_jenis_kelamin_dari_recap_tidak_menghapus_jenis_hewan(convo):
+    _book_until_confirmation(convo)
+    convo.say("tidak")
+    convo.say("ubah")
+    r = convo.say("jenis kelamin")
+    assert convo.state["state"] == "waiting_pet_gender" and "jantan atau betina" in r.reply
+    assert convo.state["slots"]["pet_type"] == "kucing"
+    r = convo.say("jantan")
+    assert convo.state["state"] == "waiting_confirmation" and "Ras Persia, Jantan" in r.reply
+
+
+@pytest.mark.parametrize("jawaban,hasil", [("cewek", "Betina"), ("cowok", "Jantan"), ("laki-laki", "Jantan"),
+                                           ("perempuan", "Betina"), ("betina kak", "Betina")])
+def test_jenis_kelamin_bahasa_sehari_hari(convo, jawaban, hasil):
+    _say_all(convo, "mau booking grooming kucing", "Rina", "081234567890", ALAMAT, "Mochi", "Persia")
+    convo.say(jawaban)
+    assert convo.state["state"] == "waiting_pet_age" and convo.state["slots"]["pet_gender"] == hasil
+
+
+@pytest.mark.parametrize("jawaban,hasil", [("sekitar 2 tahun", "sekitar 2 tahun"), ("3 bulanan", "3 bulanan"),
+                                           ("2,5 tahun", "2,5 tahun"), ("1 thn 3 bln", "1 thn 3 bln"),
+                                           ("ga tau kak", "tidak diketahui"), ("lupa", "tidak diketahui")])
+def test_umur_perkiraan_dan_tidak_tahu_diterima(convo, jawaban, hasil):
+    _say_all(convo, "mau booking grooming kucing", "Rina", "081234567890", ALAMAT, "Mochi", "Persia", "betina")
+    convo.say(jawaban)
+    assert convo.state["state"] == "waiting_pet_color" and convo.state["slots"]["pet_age"] == hasil
+
+
+@pytest.mark.parametrize("jawaban", ["banyak", "lahir tahun 2020", "0 bulan"])
+def test_umur_tidak_masuk_akal_ditanya_ulang(convo, jawaban):
+    _say_all(convo, "mau booking grooming kucing", "Rina", "081234567890", ALAMAT, "Mochi", "Persia", "betina")
+    r = convo.say(jawaban)
+    assert convo.state["state"] == "waiting_pet_age" and "Kalo ga tau" in r.reply
+
+
+def test_keluhan_tidak_terpotong_penyamaran_alamat(convo, llm):
+    llm.consults["muntah"] = ConsultAnswer(relevant=True, urgency="biasa", answer="Muntah bisa karena banyak hal kak.")
+    convo.say("kucing kampung saya muntah terus dari pagi")
+    assert "kampung saya muntah terus dari pagi" in llm.inputs[-1] and "[ADDRESS" not in llm.inputs[-1]
+
+
+def test_kata_jalan_di_keluhan_bukan_alamat():
+    from clovervet_ai.masking import PIIMasker
+    for t in ("kucingku ga bisa jalan dari tadi pagi", "habis jalan jalan anjingku batuk", "kucing kampung saya bersin"):
+        assert PIIMasker().mask(t) == t
+    assert "merpati" not in PIIMasker().mask("jemput di jalan merpati no 5 ya kak").lower()
+
+
+def test_alamat_dari_form_disamarkan_apa_pun_bentuknya():
+    from clovervet_ai.masking import PIIMasker, assert_no_pii
+    alamat = "dekat masjid raya pamulang"
+    masked = PIIMasker(known_addresses=[alamat]).mask("bisa jemput di dekat masjid raya pamulang?")
+    assert "masjid" not in masked and "[ADDRESS_1]" in masked
+    assert_no_pii(masked, [alamat])
