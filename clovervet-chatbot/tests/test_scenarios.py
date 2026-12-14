@@ -477,6 +477,56 @@ def test_clovie_pikir_pikir_dibujuk_sekali(convo):
     assert "ragu" in r.reply and convo.state["save_attempted"]
 
 
+def test_pikir_pikir_tanpa_tawaran_ditutup_sopan(convo):
+    # evaluasi 14 Des: sesudah "mahal" melepas tawaran, "pikir pikir dulu deh" dibalas "belum nangkep maksudnya"
+    convo.say("harga steril kucing jantan berapa?")
+    r1 = convo.say("mahal juga ya kak")
+    r2 = convo.say("pikir pikir dulu deh")
+    assert "paham" in r1.reply and "gapapa" in r2.reply.lower() and "belum nangkep" not in r2.reply
+    assert not convo.state["handover"] and convo.state["unclear_count"] == 0
+
+
+@pytest.mark.parametrize("text", [
+    "oh oke, kalau grooming anjing berapa?",          # model 0,29 di bawah ambang, kata kunci membaca "oke" sapaan
+    "oke kak, kalau vaksin kucing berapa?",
+    "makasih kak, btw grooming anjing berapa?",       # model membacanya sapaan 0,32
+    "oh gitu, kalau steril anjing berapa?",
+])
+def test_pertanyaan_harga_lanjutan_dengan_basa_basi_dijawab(convo, text):
+    r = convo.say(text)
+    assert r.intent == "tanya_harga" and "belum nangkep" not in r.reply and "Halo kak" not in r.reply
+
+
+def test_harga_tanpa_layanan_di_katalog_tidak_dijawab_layanan_lain(kb):
+    # "oh oke, kalau grooming anjing berapa?" sempat dijawab tarif antar-jemput: koma di pertanyaan cocok dengan
+    # koma di "Antar-jemput hewan (>3 km, tambahan per km)". Grooming anjing tidak ada di katalog.
+    assert kb.price_lookup("oh oke, kalau grooming anjing berapa?") == []
+    assert [i["layanan"] for i in kb.price_lookup("oke kak, kalau vaksin kucing berapa?")] == ["Vaksin Rabies (kucing)"]
+
+
+@pytest.mark.parametrize("text", ["vaksin kucing berapa kali setahun?", "rawat inap berapa hari biasanya?",
+                                  "steril umur berapa bulan boleh?", "grooming berapa lama kak?"])
+def test_berapa_dengan_satuan_bukan_tanya_harga(text):
+    from clovervet_ai.intents import has_price_cue
+    assert not has_price_cue(text)
+
+
+def test_contoh_tanggal_booking_mengikuti_hari_ini(convo):
+    # dulu contohnya tetap "20/11", jadi di bulan Desember contohnya tanggal yang sudah lewat
+    r = _say_all(convo, "halo kak, mau booking vaksin untuk kucing saya", "Rina", "081234567890", ALAMAT, "Mochi",
+                 *DETAIL_HEWAN)
+    assert convo.state["state"] == "waiting_booking_date"
+    assert "21/11" in r.reply and "20/11" not in r.reply               # NOW = Sabtu 14 November 2026
+    r = convo.say("kapan kapan aja")
+    assert "21 November" in r.reply
+
+
+def test_contoh_tanggal_tidak_melewati_batas_booking():
+    from clovervet_ai import messages as M
+    assert M.date_examples(date(2026, 12, 28)) == {"contoh_tgl": "4/1", "contoh_tgl_panjang": "4 Januari"}
+    assert M.date_examples(date(2026, 12, 14), max_days_ahead=3)["contoh_tgl"] == "17/12"
+
+
 def test_clovie_berduka_tanpa_tawaran_booking(convo):
     r = convo.say("kak kucing saya sudah meninggal kemarin")
     assert "berduka" in r.reply and convo.state["pending_offer"] is None

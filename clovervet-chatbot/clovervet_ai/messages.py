@@ -17,7 +17,7 @@ bot kalau tidak ditanya, tapi kalau pelanggan bertanya, jawabannya jujur (BOT_ID
 """
 from __future__ import annotations
 
-from datetime import date, time
+from datetime import date, time, timedelta
 
 BOT_NAME = "Clovie"
 
@@ -153,7 +153,7 @@ ASK = {
     "pet_age": "Sekarang umur {pet_name} berapa ya kak? 😊",
     "pet_color": "Warna bulu {pet_name} apa ya kak? 🐾",
     "keperluan": "Mau booking layanan apa kak buat {pet_name}? Bisa {layanan} 😊",
-    "date": "Mau dibawa tanggal berapa kak? Misalnya besok, Sabtu, atau 20/11 😊",
+    "date": "Mau dibawa tanggal berapa kak? Misalnya besok, Sabtu, atau {contoh_tgl} 😊",
     "time": "Mau jam berapa kak? Jadwalnya dari {open} sampe {last}, tiap 30 menit 😊",
     "notes": "Ada catatan atau keluhan yang mau disampaikan ke dokter atau groomer kak? Kalo ga ada, balas \"tidak\" aja 😊",
 }
@@ -171,7 +171,7 @@ RETRY = {
     "pet_age": "Maaf kak, boleh sebutkan umur {pet_name}? Misalnya 2 bulan atau 1 tahun. Kalo ga tau, bilang aja ya kak 🙏",
     "pet_color": "Boleh sebutkan warna bulu {pet_name} kak? 😊",
     "keperluan": "Maaf kak, layanan yang bisa dibooking lewat chat ada {layanan}. Mau yang mana kak? 🙏",
-    "date": "Maksud kakak tanggal berapa ya? 😊 Contohnya besok, Sabtu, 20/11, atau 20 November",
+    "date": "Maksud kakak tanggal berapa ya? 😊 Contohnya besok, Sabtu, {contoh_tgl}, atau {contoh_tgl_panjang}",
     "time": "Maksud kakak jam berapa ya? 😊 Contohnya jam 10, setengah 2 siang, atau jam 4 sore",
 }
 RETRY_ADMIN_HINT = "\n\nKalo lebih gampang, kakak juga bisa bilang \"admin\" biar dibantu admin kami 🙏"
@@ -251,6 +251,13 @@ MONTH_NAMES = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "
 
 def date_long(d) -> str:
     return f"{DAY_NAMES[d.weekday()]}, {d.day} {MONTH_NAMES[d.month - 1]} {d.year}"
+
+
+def date_examples(today: date, max_days_ahead: int = 14) -> dict[str, str]:
+    """Contoh tanggal untuk pertanyaan tanggal booking ("20/12", "20 Desember"): seminggu dari hari ini
+    (atau batas terjauh booking bila lebih dekat), supaya contohnya tidak pernah tanggal yang sudah lewat."""
+    d = today + timedelta(days=max(1, min(7, max_days_ahead)))
+    return {"contoh_tgl": f"{d.day}/{d.month}", "contoh_tgl_panjang": f"{d.day} {MONTH_NAMES[d.month - 1]}"}
 
 
 def date_casual(d: date, today: date) -> str:
