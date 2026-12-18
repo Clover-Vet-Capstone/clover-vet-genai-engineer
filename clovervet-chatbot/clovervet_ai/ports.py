@@ -10,9 +10,14 @@ ia memanggil `BookingPort`:
 from __future__ import annotations
 
 import itertools
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Protocol
+
+
+# Format umur yang diterima backend (utils/normalisasi.js normalisasiUmur): angka bulat + satuan, tanpa kata lain
+_BACKEND_AGE_RX = re.compile(r"\d+\s*(bulan|bln|tahun|thn|th)")
 
 
 class SlotTaken(Exception):
@@ -151,6 +156,13 @@ class HttpBookingPort:
         }
         if payload.get("notes"):
             body["notes"] = payload["notes"][:200]       # batas backend: 200 karakter
+        # Umur opsional di backend: "tidak diketahui" atau format lain tidak dikirim, supaya booking tidak
+        # ditolak di langkah terakhir (422 "Format umur salah")
+        age = str(body["pet_age"] or "").strip().lower()
+        if _BACKEND_AGE_RX.fullmatch(age) and int(re.match(r"\d+", age).group()) > 0:
+            body["pet_age"] = age
+        else:
+            body.pop("pet_age")
         return body
 
     # ---- BookingPort

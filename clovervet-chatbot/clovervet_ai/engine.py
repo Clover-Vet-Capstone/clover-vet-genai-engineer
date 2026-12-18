@@ -93,6 +93,36 @@ _AGE_RX = re.compile(r"(\d+(?:[.,]\d+)?)\s*(tahun|thn|th|bulan|bln|bl|minggu|mgg
 _AGE_MAX = {"tahun": 50, "thn": 50, "th": 50, None: 50, "bulan": 600, "bln": 600, "bl": 600,
             "minggu": 520, "mgg": 520, "mg": 520}
 AGE_UNKNOWN = "tidak diketahui"
+_AGE_UNIT_MONTHS = {"tahun": 12, "thn": 12, "th": 12, None: 12, "bulan": 1, "bln": 1, "bl": 1}
+
+
+def normalize_age(text: str) -> str | None:
+    """Jawaban umur bebas -> format baku backend ("N bulan" atau "N tahun").
+
+    Backend (normalisasiUmur) hanya menerima angka bulat + satuan bulan/tahun, jadi jawaban seperti
+    "masuk 2 tahun ka", "2,5 tahun", "1 thn 3 bln", atau "3 minggu" dibakukan di sini:
+    "2 tahun", "30 bulan", "15 bulan", "1 bulan". Umur di bawah 1 bulan dibulatkan ke 1 bulan (batas
+    terkecil backend). Angka tanpa satuan dianggap tahun. Mengembalikan AGE_UNKNOWN bila pemilik tidak
+    tahu, atau None bila jawabannya bukan umur yang masuk akal (pelanggan ditanya ulang).
+    """
+    v = normalize(text)
+    if _AGE_UNKNOWN_RX.search(v) and not re.search(r"\d", v):
+        return AGE_UNKNOWN
+    m = _AGE_RX.search(v)
+    if not m:
+        return None
+    value = float(m.group(1).replace(",", "."))
+    unit = m.group(2)
+    extra = int(m.group(3) or 0)
+    if value <= 0 or value > _AGE_MAX[unit] or extra > 11:
+        return None
+    if unit in ("minggu", "mgg", "mg"):
+        total = max(1, round(value * 7 / 30))
+    else:
+        total = round(value * _AGE_UNIT_MONTHS[unit]) + extra
+    if total < 1:
+        return None
+    return f"{total // 12} tahun" if total % 12 == 0 else f"{total} bulan"
 # di bawah skor ini, tebakan router (mis. tanya_layanan 0,27 untuk "dia juga ga mau keluar kamar") kalah
 # oleh konteks konsultasi yang sedang berjalan
 _CONSULT_ROUTER_CONFIDENT = 0.6
@@ -780,7 +810,8 @@ class ChatbotAI:
         if "pet_age" in only and "pet_age" not in s:
             age = getattr(ext, "pet_age", None)
             if age:
-                age = " ".join(age.strip().split())
+                # dibakukan seperti jawaban langsung; umur yang tidak terbaca ditanyakan ulang di langkahnya
+                age = normalize_age(age)
                 if age:
                     s["pet_age"] = age
 
@@ -1195,19 +1226,12 @@ class ChatbotAI:
         
         if slot == "pet_age":
             # angka + satuan di mana pun dalam jawaban ("sekitar 2 tahun", "3 bulanan", "2,5 tahun", "1 thn 3 bln");
-            # pemilik yang tidak tahu umurnya boleh lanjut ("ga tau")
-            v = normalize(text)
-            if _AGE_UNKNOWN_RX.search(v) and not re.search(r"\d", v):
-                s["pet_age"] = AGE_UNKNOWN
-                return True, ""
-            m = _AGE_RX.search(v)
-            if not m:
+            # pemilik yang tidak tahu umurnya boleh lanjut ("ga tau"). Disimpan dalam format baku backend
+            # ("2 tahun", "15 bulan") supaya recap sama dengan yang tercatat dan booking tidak ditolak.
+            age = normalize_age(text)
+            if age is None:
                 return False, ""
-            value = float(m.group(1).replace(",", "."))
-            months = int(m.group(3) or 0)
-            if value <= 0 or value > _AGE_MAX[m.group(2)] or months > 11:
-                return False, ""
-            s["pet_age"] = text.strip()
+            s["pet_age"] = age
             return True, ""
 
         if slot == "pet_color":

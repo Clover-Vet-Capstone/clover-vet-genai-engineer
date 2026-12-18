@@ -863,8 +863,11 @@ def test_jenis_kelamin_bahasa_sehari_hari(convo, jawaban, hasil):
     assert convo.state["state"] == "waiting_pet_age" and convo.state["slots"]["pet_gender"] == hasil
 
 
-@pytest.mark.parametrize("jawaban,hasil", [("sekitar 2 tahun", "sekitar 2 tahun"), ("3 bulanan", "3 bulanan"),
-                                           ("2,5 tahun", "2,5 tahun"), ("1 thn 3 bln", "1 thn 3 bln"),
+@pytest.mark.parametrize("jawaban,hasil", [("sekitar 2 tahun", "2 tahun"), ("3 bulanan", "3 bulan"),
+                                           ("2,5 tahun", "30 bulan"), ("1 thn 3 bln", "15 bulan"),
+                                           ("masuk 2 tahun ka", "2 tahun"), ("2 tahunan", "2 tahun"),
+                                           ("3 minggu", "1 bulan"), ("8 minggu", "2 bulan"), ("2", "2 tahun"),
+                                           ("12 bulan", "1 tahun"), ("18 bln", "18 bulan"),
                                            ("ga tau kak", "tidak diketahui"), ("lupa", "tidak diketahui")])
 def test_umur_perkiraan_dan_tidak_tahu_diterima(convo, jawaban, hasil):
     _say_all(convo, "mau booking grooming kucing", "Rina", "081234567890", ALAMAT, "Mochi", "Persia", "betina")
