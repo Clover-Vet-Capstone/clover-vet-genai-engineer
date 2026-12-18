@@ -49,6 +49,19 @@ def test_payload_sesuai_nama_field_backend(http_port, backend):
                     "pet_color": "putih", "service": "vaksinasi", "date": DAY, "time": "14:00"}
 
 
+@pytest.mark.parametrize("umur", ["tidak diketahui", "masuk 2 tahun ka", "2,5 tahun", "0 bulan", "", None])
+def test_umur_tidak_baku_tidak_dikirim(http_port, backend, umur):
+    # backend hanya menerima "N bulan"/"N tahun" dan umurnya opsional: selain itu field dihilangkan
+    http_port.create_booking(_payload(pet_age=umur))
+    assert "pet_age" not in backend.requests[-1][2]
+
+
+@pytest.mark.parametrize("umur,dikirim", [("2 tahun", "2 tahun"), ("15 bulan", "15 bulan"), ("3 Bulan", "3 bulan")])
+def test_umur_baku_dikirim(http_port, backend, umur, dikirim):
+    http_port.create_booking(_payload(pet_age=umur))
+    assert backend.requests[-1][2]["pet_age"] == dikirim
+
+
 def test_pengobatan_tanpa_kata_vaksin_dipetakan_ke_pemeriksaan(http_port, backend):
     http_port.create_booking(_payload(layanan_detail=None))
     assert backend.requests[-1][2]["service"] == "pemeriksaan_pengobatan"
